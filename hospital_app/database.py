@@ -73,6 +73,9 @@ class Database:
     def one(self, sql, args=()):
         return self.conn.execute(sql, args).fetchone()
 
+    def close(self):
+        self.conn.close()
+
     def run(self, sql, args=()):
         cur = self.conn.execute(sql, args)
         self.conn.commit()

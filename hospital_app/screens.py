@@ -199,7 +199,7 @@ class FormMixin:
             def go2():
                 v = self.vals
                 if self.guard(lambda: self.app.system.auth.change_username(user["id"], v.get("nu"), v.get("nup"))):
-                    user["username"] = v["nu"]
+                    user["username"] = v["nu"].strip()
                     for k in ("nu", "nup"):
                         v.pop(k, None)
                     self.info("msg_saved")
@@ -441,6 +441,7 @@ class Dialog(FormMixin):
         self.sc = Scroll(self.top)
         self.sc.pack(fill="both", expand=True)
         self.prev_grab = app.grab_current()
+        self.top.protocol("WM_DELETE_WINDOW", self.close)     # window X button: same as Close (stops the camera too)
 
     def open(self):
         self.top.deiconify()
@@ -1040,6 +1041,8 @@ class PBookPage(Page):
 
     def use_earliest(self, e):
         self.vals["date"], self.vals["doctor_id"], self.vals["time"] = e["date"], e["doctor"]["id"], e["time"]
+        d = date.fromisoformat(e["date"])
+        self.vals.setdefault("_cal", {})["ym"] = (d.year, d.month)      # calendar shows the month of that date
         self.refresh(keep=True)
 
     # ---- step 1

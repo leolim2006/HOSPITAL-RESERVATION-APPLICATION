@@ -1,5 +1,6 @@
 """Business logic. One class per module (OOP). No GUI code here."""
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -59,6 +60,34 @@ def dob_from_ic(ic):
     return None
 
 
+def picture_path(photo):
+    """Full path of a saved picture, or None. The database keeps a path inside the app folder
+    (works on any computer, written with / or \\) or a full path for pictures kept somewhere else."""
+    if not photo or photo == "none":
+        return None
+    p = photo.replace("\\", "/")
+    path = os.path.normpath(p if os.path.isabs(p) else os.path.join(APP_DIR, p))
+    return path if os.path.exists(path) else None
+
+
+def stored_path(path):
+    """Path to keep in the database: relative to the app folder when the file is inside it."""
+    full = os.path.abspath(path)
+    try:
+        if os.path.commonpath([full, APP_DIR]) == APP_DIR:
+            return os.path.relpath(full, APP_DIR).replace(os.sep, "/")
+    except ValueError:                       # another drive (Windows)
+        pass
+    return full
+
+
+def _remove_own_picture(photo):
+    """Delete a picture only if the app saved it in a 'photos' folder (never the sample pictures)."""
+    path = picture_path(photo)
+    if path and os.path.basename(os.path.dirname(path)) == "photos":
+        os.remove(path)
+
+
 def _is_past(day, time):
     return datetime.strptime(f"{day} {time}", "%Y-%m-%d %H:%M") <= datetime.now()
 
@@ -96,11 +125,11 @@ class NotificationManager:
         rows = self.db.query("SELECT a.id,a.date,a.time,d.name FROM appointments a JOIN doctors d ON d.id=a.doctor_id "
                              "WHERE a.patient_id=? AND a.status='booked' AND (a.date||' '||a.time)>? AND (a.date||' '||a.time)<=?",
                              (patient_id, now.strftime("%Y-%m-%d %H:%M"), limit))
+        done = {json.loads(n["params"]).get("appt") for n in
+                self.db.query("SELECT params FROM notifications WHERE patient_id=? AND key='n_reminder'", (patient_id,))}
         added = 0
         for r in rows:
-            tag = f'"appt": {r["id"]}'
-            if self.db.one("SELECT 1 FROM notifications WHERE patient_id=? AND key='n_reminder' AND params LIKE ?",
-                           (patient_id, f"%{tag}%")):
+            if r["id"] in done:
                 continue
             self.add(patient_id, "n_reminder", doctor=r["name"], date=r["date"], time=r["time"], appt=r["id"])
             added += 1
@@ -127,7 +156,7 @@ class AuthManager:
     @classmethod
     def check_password(cls, pw, stored):
         salt = stored.split("$")[0]
-        return cls.hash_password(pw, salt) == stored
+        return hmac.compare_digest(cls.hash_password(pw, salt), stored)
 
     def ensure_admin(self):
         if not self.db.one("SELECT 1 FROM users WHERE role='admin'"):
@@ -282,6 +311,7 @@ class PatientManager:
         self.db.run("DELETE FROM users WHERE patient_id=?", (pid,))
         self.db.run("DELETE FROM waiting_list WHERE patient_id=?", (pid,))
         self.db.run("DELETE FROM appointments WHERE patient_id=?", (pid,))
+        self.db.run("DELETE FROM notifications WHERE patient_id=?", (pid,))
         self.db.run("DELETE FROM patients WHERE id=?", (pid,))
 
     def search(self, text=""):
@@ -343,10 +373,7 @@ class DoctorManager:
     @staticmethod
     def photo_file(photo):
         """Full path of a doctor's picture (the database keeps a path inside the app folder), or None."""
-        if not photo:
-            return None
-        path = photo if os.path.isabs(photo) else os.path.join(APP_DIR, photo)
-        return path if os.path.exists(path) else None
+        return picture_path(photo)
 
     def set_photo_image(self, did, img):
         """Save a picture (from a file or the camera, already rotated) as the doctor's picture."""
@@ -356,22 +383,22 @@ class DoctorManager:
         os.makedirs(self.photo_folder, exist_ok=True)
         path = os.path.join(self.photo_folder, f"doctor_{did}.png")
         ImageOps.fit(img.convert("RGB"), (256, 256), method=Image.LANCZOS).save(path)
-        self.db.run("UPDATE doctors SET photo=? WHERE id=?", (path, did))
+        self.db.run("UPDATE doctors SET photo=? WHERE id=?", (stored_path(path), did))
         return path
 
     def remove_photo(self, did):
         """'none' (not empty) so the sample picture is not put back when the app starts again."""
         row = self.get(did)
-        if row and row["photo"] and os.path.basename(os.path.dirname(row["photo"])) == "photos" and os.path.exists(row["photo"]):
-            os.remove(row["photo"])
+        if row:
+            _remove_own_picture(row["photo"])
         self.db.run("UPDATE doctors SET photo='none' WHERE id=?", (did,))
 
     def set_demo_photos(self):
         """Sample doctors get the pictures in assets/doctors (named after the doctor)."""
         for d in self.all():
             if not d["photo"]:
-                rel = os.path.join("assets", "doctors", re.sub(r"\W+", "_", d["name"].replace("Dr.", "").strip().lower()) + ".png")
-                if os.path.exists(os.path.join(APP_DIR, rel)):
+                rel = "assets/doctors/" + re.sub(r"\W+", "_", d["name"].replace("Dr.", "").strip().lower()) + ".png"
+                if picture_path(rel):
                     self.db.run("UPDATE doctors SET photo=? WHERE id=?", (rel, d["id"]))
 
 
@@ -385,9 +412,12 @@ class ScheduleManager:
             raise AppError("msg_pick_doctor")
         if not _valid_date(day) or day < date.today().isoformat():
             raise AppError("msg_pick_all")
-        if _mins(end) <= _mins(start):
+        try:
+            start_m, end_m, slot_min = _mins(start), _mins(end), int(slot_min)
+        except (ValueError, TypeError, AttributeError):
             raise AppError("msg_time_bad")
-        slot_min = int(slot_min)
+        if end_m <= start_m or slot_min <= 0:
+            raise AppError("msg_time_bad")
         for s in self.for_doctor(doctor_id, day):
             if _mins(start) < _mins(s["end"]) and _mins(end) > _mins(s["start"]):
                 raise AppError("msg_overlap")
@@ -396,6 +426,8 @@ class ScheduleManager:
 
     def add_weekly(self, doctor_id, day, start, end, slot_min, weeks=1):
         """Same hours on the same weekday for several weeks. Returns how many were added."""
+        if not _valid_date(day):
+            raise AppError("msg_pick_all")
         added, first_error = 0, None
         d0 = datetime.strptime(day, "%Y-%m-%d").date()
         for w in range(int(weeks)):
@@ -520,6 +552,8 @@ class AppointmentBooking:
             self._freed(a["doctor_id"], a["date"])
         elif status == "completed" and a["status"] != "completed":
             self._note(a["patient_id"], "n_done", doctor_id, day, time)
+        elif status == "booked" and a["status"] != "booked":
+            self._note(a["patient_id"], "n_booked", doctor_id, day, time)
         elif status == "booked" and old != (doctor_id, day, time):
             od = self.doctors.get(a["doctor_id"])
             self._note(a["patient_id"], "n_changed", doctor_id, day, time, old_doctor=od["name"] if od else "",
@@ -570,7 +604,7 @@ class AppointmentBooking:
                 "doctors": q("SELECT COUNT(*) FROM doctors WHERE active=1"),
                 "today": q("SELECT COUNT(*) FROM appointments WHERE date=? AND status='booked'", (today,)),
                 "upcoming": q("SELECT COUNT(*) FROM appointments WHERE date>=? AND status='booked'", (today,)),
-                "waiting": q("SELECT COUNT(*) FROM waiting_list WHERE status='waiting'")}
+                "waiting": q("SELECT COUNT(*) FROM waiting_list WHERE status='waiting' AND date>=?", (today,))}
 
 
 class WaitingListManager:
@@ -770,23 +804,20 @@ class ProfilePhotoManager:
         img = ImageOps.fit(img.convert("RGB"), (256, 256), method=Image.LANCZOS)
         path = os.path.join(self.folder, f"user_{user_id}.png")
         img.save(path)
-        self.db.run("UPDATE users SET photo=? WHERE id=?", (path, user_id))
+        self.db.run("UPDATE users SET photo=? WHERE id=?", (stored_path(path), user_id))
         return path
 
     @staticmethod
     def _file(photo):
-        """Full path of a picture. The database keeps a full path (own picture) or a path inside the app folder (sample picture)."""
-        if not photo:
-            return None
-        path = photo if os.path.isabs(photo) else os.path.join(APP_DIR, photo)
-        return path if os.path.exists(path) else None
+        """Full path of a picture. The database keeps a path inside the app folder, or a full path."""
+        return picture_path(photo)
 
     def remove_photo(self, user_id):
         """Only a picture the user saved in the photos folder is deleted (never the sample pictures in assets).
         'none' (not empty) so the sample picture is not put back when the app starts again."""
         row = self.db.one("SELECT photo FROM users WHERE id=?", (user_id,))
-        if row and row["photo"] and os.path.isabs(row["photo"]) and os.path.basename(os.path.dirname(row["photo"])) == "photos" and os.path.exists(row["photo"]):
-            os.remove(row["photo"])
+        if row:
+            _remove_own_picture(row["photo"])
         self.db.run("UPDATE users SET photo='none' WHERE id=?", (user_id,))
 
     def for_user(self, user_id):
@@ -801,8 +832,8 @@ class ProfilePhotoManager:
         """Sample patients get the pictures in assets/patients (named after the username)."""
         for u in self.db.query("SELECT id,username,photo FROM users WHERE role='patient'"):
             if not u["photo"]:
-                rel = os.path.join("assets", "patients", u["username"] + ".png")
-                if os.path.exists(os.path.join(APP_DIR, rel)):
+                rel = "assets/patients/" + u["username"] + ".png"
+                if picture_path(rel):
                     self.db.run("UPDATE users SET photo=? WHERE id=?", (rel, u["id"]))
 
 

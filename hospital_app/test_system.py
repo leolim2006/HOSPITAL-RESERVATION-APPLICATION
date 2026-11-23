@@ -17,6 +17,9 @@ class TestSystem(unittest.TestCase):
         self.day = [x for x in self.s.schedules.dates(self.d) if x > date.today().isoformat()][0]
         self.t = self.s.booking.free_times(self.d, self.day)
 
+    def tearDown(self):
+        self.s.db.close()
+
     def test_admin_login_and_change_password(self):
         u = self.s.auth.login("admin", "admin123")
         self.assertEqual(u["role"], "admin")
@@ -296,6 +299,9 @@ class TestNewRules(unittest.TestCase):
         self.s = HospitalSystem(Database(":memory:"))
         self.s.load_demo_data()
 
+    def tearDown(self):
+        self.s.db.close()
+
     def test_register_needs_emergency_number(self):
         a = self.s.auth
         with self.assertRaises(AppError) as e:
@@ -339,6 +345,75 @@ class TestNewRules(unittest.TestCase):
         row = d.get(did)
         self.assertEqual((row["qualification"], row["license"]), ("MBBS, MMed (ENT)", "MMC 99999"))
         self.assertTrue(all(x["qualification"] and x["license"] for x in d.all() if x["name"].startswith("Dr.") and x["id"] != did))
+
+
+class TestBugFixes(unittest.TestCase):
+    """Bugs found while testing the app."""
+    def setUp(self):
+        self.s = HospitalSystem(Database(":memory:"))
+        self.s.load_demo_data()
+        self.d = self.s.doctors.all()[0]["id"]
+
+    def tearDown(self):
+        self.s.db.close()
+
+    def test_schedule_without_date_or_bad_slot_is_refused(self):
+        sc = self.s.schedules
+        later = (date.today() + timedelta(days=60)).isoformat()
+        for args in ((None, "09:00", "12:00", "30"), ("", "09:00", "12:00", "30")):
+            with self.assertRaises(AppError):
+                sc.add_weekly(self.d, *args)
+        for slot in (0, -15, "x"):                     # 0 used to make all_times() loop forever
+            with self.assertRaises(AppError):
+                sc.add(self.d, later, "09:00", "12:00", slot)
+        with self.assertRaises(AppError):
+            sc.add(self.d, later, "9am", "12:00", 30)
+
+    def test_reminder_not_skipped_by_similar_id(self):
+        """A reminder for visit 51 must not count as a reminder for visit 5."""
+        from datetime import datetime
+        pid = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male", "0123456789")
+        soon = datetime.now() + timedelta(hours=2)
+        day, t = soon.strftime("%Y-%m-%d"), soon.strftime("%H:%M")
+        cur = self.s.db.conn.execute("INSERT INTO appointments(patient_id,doctor_id,date,time) VALUES(?,?,?,?)",
+                                     (pid, self.d, day, t))
+        self.s.db.conn.commit()
+        aid = cur.lastrowid
+        self.s.notes.add(pid, "n_reminder", doctor="x", date=day, time=t, appt=int(f"{aid}1"))
+        self.assertEqual(self.s.notes.remind_upcoming(pid), 1)
+        self.assertEqual(self.s.notes.remind_upcoming(pid), 0)
+
+    def test_delete_patient_removes_messages(self):
+        pid = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male", "0123456789")
+        self.s.notes.add(pid, "n_pass_reset")
+        self.s.patients.delete(pid)
+        self.assertEqual(self.s.notes.unread(pid), 0)
+
+    def test_picture_paths_work_on_any_computer(self):
+        from services import picture_path, stored_path, APP_DIR
+        self.assertTrue(picture_path("assets\\patients\\ali_hassan.png"))      # saved on Windows
+        self.assertTrue(picture_path("assets/patients/ali_hassan.png"))
+        self.assertIsNone(picture_path("none"))
+        self.assertEqual(stored_path(os.path.join(APP_DIR, "photos", "user_1.png")), "photos/user_1.png")
+
+    def test_restoring_cancelled_visit_tells_patient(self):
+        b = self.s.booking
+        pid = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male", "0123456789")
+        day = [x for x in self.s.schedules.dates(self.d) if x > date.today().isoformat()][0]
+        t = b.free_times(self.d, day)[0]
+        aid = b.book(pid, self.d, day, t)
+        self.s.changes.cancel(aid)
+        self.s.notes.mark_read(pid)
+        b.update(aid, self.d, day, t, "", "booked")
+        self.assertEqual(self.s.notes.for_patient(pid)[0]["key"], "n_booked")
+
+    def test_dashboard_waiting_count_ignores_past_days(self):
+        pid = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male", "0123456789")
+        before = self.s.booking.stats()["waiting"]
+        self.s.db.run("INSERT INTO waiting_list(patient_id,doctor_id,date) VALUES(?,?,?)",
+                      (pid, self.d, (date.today() - timedelta(days=3)).isoformat()))
+        self.assertEqual(self.s.booking.stats()["waiting"], before)
+        self.assertEqual(len(self.s.waiting.entries()), before)
 
 
 if __name__ == "__main__":
