@@ -1,0 +1,26 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, post with context %}{% set back = url_for('admin_appts') %}{% block body %}
+<form method="post" id="f" class="card">{{ csrf() }}
+  {% if a %}
+    <div class="bold">{{ a.patient_name }}</div><div class="muted small">IC {{ fmt_ic(a.ic) }} · {{ fmt_phone(a.phone) }}</div><input type="hidden" name="patient" value="{{ a.patient_id }}">
+  {% else %}
+    <label style="margin-top:0">{{ t('patient') }}</label>
+    <select name="patient" required><option value="">{{ t('choose_patient') }}</option>{% for p in patients %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.name }} ({{ fmt_ic(p.ic) }})</option>{% endfor %}</select>
+  {% endif %}
+  <label>{{ t('doctor') }}</label>
+  <select name="doctor" required><option value="">{{ t('choose_doctor') }}</option>{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == did }}>{{ d.name }} - {{ spec(d.specialty) }}</option>{% endfor %}</select>
+  <label>{{ t('date') }}</label><input type="date" name="date" value="{{ day or '' }}" min="{{ today }}">
+  <button class="btn out sm" name="show" value="1" formmethod="post" formaction="{{ request.path }}">{{ t('choose_time') }}</button>
+  {% if slots %}
+    <label>{{ t('time') }}</label>
+    <div class="slots">{% for tm, free in slots %}{% if free %}<label><input type="radio" name="time" value="{{ tm }}" {{ 'checked' if tm == time }}><b>{{ tm }}</b></label>{% else %}<span>{{ tm }}</span>{% endif %}{% endfor %}</div>
+  {% elif did and day %}<p class="muted small">{{ t('no_doctor_day') }}</p>{% endif %}
+  <label>{{ t('reason') }}</label><input name="reason" value="{{ reason or '' }}" maxlength="200">
+  {% if a %}<label>{{ t('status') }}</label><select name="status">{% for k in ('booked', 'completed', 'cancelled') %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ t('st_' + k) }}</option>{% endfor %}</select>
+    {% if a.created %}<p class="muted xs">{{ t('created') }}: {{ a.created }}</p>{% endif %}{% endif %}
+  <button class="btn green" name="do" value="save">{{ t('save') }}</button>
+</form>
+{% if a %}<div class="btns">
+  {% if a.status == 'booked' %}{{ post(url_for('admin_appt_action', aid=a.id, action='done'), t('mark_done'), 'out sm') }}{{ post(url_for('admin_appt_action', aid=a.id, action='cancel'), t('cancel_appt'), 'out accent sm', confirm=t('msg_confirm_cancel')) }}{% endif %}
+  {{ post(url_for('admin_appt_action', aid=a.id, action='delete'), t('delete'), 'red sm', confirm=t('msg_confirm_delete')) }}
+</div>{% endif %}
+{% endblock %}

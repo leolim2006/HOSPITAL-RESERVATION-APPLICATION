@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, pw_rules, post with context %}{% block body %}
+<div class="card center">
+  <div style="display:flex;justify-content:center">{{ avatar(user_photo(user.id), p.name, 96) }}</div>
+  <h3 style="margin-top:12px;font-size:21px">{{ p.name }}</h3><div class="muted">@{{ user.username }}</div>
+  <div style="text-align:left;margin-top:10px"><p>🪪 {{ fmt_ic(p.ic) }}</p><p>🎂 {{ p.dob }}</p><p>⚧ {{ t(p.gender) }}</p></div>
+  <form method="post" action="{{ url_for('account_photo') }}" enctype="multipart/form-data">{{ csrf() }}
+    <label style="text-align:left">{{ t('change_photo') }}</label><input type="file" name="photo" accept="image/*" data-auto>
+    <noscript><button class="btn sm">{{ t('save') }}</button></noscript>
+  </form>
+  <form method="post" action="{{ url_for('account_photo') }}">{{ csrf() }}<input type="hidden" name="remove" value="1"><button class="btn out sm">{{ t('remove_photo') }}</button></form>
+</div>
+<h2 class="sec">{{ t('edit_profile') }}</h2>
+<form method="post" class="card">{{ csrf() }}
+  <label style="margin-top:0">{{ t('name') }}</label><input name="name" value="{{ p.name }}" required>
+  <label>{{ t('phone') }}</label><input name="phone" value="{{ fmt_phone(p.phone) }}" inputmode="tel" required>
+  <label>{{ t('emergency') }}</label><input name="emerg" value="{{ fmt_phone(p.emergency) }}" inputmode="tel">
+  <button class="btn green">{{ t('save') }}</button>
+</form>
+<h2 class="sec">{{ t('change_pass') }}</h2>
+<form method="post" action="{{ url_for('change_password') }}" class="card">{{ csrf() }}
+  <label style="margin-top:0">{{ t('old_password') }}</label><input name="op" type="password" autocomplete="current-password" required>
+  <label>{{ t('new_password') }}</label><input id="pw" name="np" type="password" autocomplete="new-password" required>{{ pw_rules() }}
+  <label>{{ t('password2') }}</label><input name="np2" type="password" autocomplete="new-password" required>
+  <button class="btn green">{{ t('change_pass') }}</button>
+</form>
+{{ post(url_for('logout'), '⎋ ' + t('m_logout'), 'out red', confirm=t('msg_confirm_logout')) }}
+{% endblock %}

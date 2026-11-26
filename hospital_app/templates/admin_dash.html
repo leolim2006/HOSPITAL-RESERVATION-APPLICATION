@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, appt_card with context %}{% block body %}
+<div class="card hero">{{ avatar(user_photo(user.id), 'A', 60, 'var(--primary-dark)') }}<div><h2>{{ t('admin_name') }}</h2><small>{{ today }}  {{ weekday(today) }}</small></div></div>
+<div class="tiles">
+  <a class="stat" style="background:var(--blue)" href="{{ url_for('admin_patients') }}"><span style="font-size:34px">👥</span><div><div class="n">{{ st.patients }}</div>{{ t('st_patients') }}</div></a>
+  <a class="stat" style="background:var(--green)" href="{{ url_for('admin_doctors') }}"><span style="font-size:34px">🩺</span><div><div class="n">{{ st.doctors }}</div>{{ t('st_doctors') }}</div></a>
+  <a class="stat" style="background:var(--primary)" href="{{ url_for('admin_appts', scope='today') }}"><span style="font-size:34px">🗓️</span><div><div class="n">{{ st.today }}</div>{{ t('st_today') }}</div></a>
+  <a class="stat" style="background:var(--accent)" href="{{ url_for('admin_wait') }}"><span style="font-size:34px">⏳</span><div><div class="n">{{ st.waiting }}</div>{{ t('st_wait') }}</div></a>
+</div>
+<a class="btn accent" href="{{ url_for('admin_appt') }}">＋ {{ t('new_appt') }}</a>
+<h2 class="sec">{{ t('today_list') }}</h2>
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for a in rows %}{{ appt_card(a, url_for('admin_appt', aid=a.id), 'patient') }}{% endfor %}
+{% endblock %}

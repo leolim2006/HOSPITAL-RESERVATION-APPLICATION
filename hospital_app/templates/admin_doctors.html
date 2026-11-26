@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar with context %}{% block body %}
+<form>
+  <input name="q" value="{{ q }}" placeholder="{{ t('search_doc') }}" type="search">
+  <details {{ 'open' if fspec or act in ('0', '1') }}><summary>⚙ {{ t('filter_title') }}</summary>
+    <div class="filters"><select name="spec" onchange="this.form.submit()"><option value="">{{ t('filter_all') }}</option>{% for s in specs %}<option value="{{ s }}" {{ 'selected' if s == fspec }}>{{ spec(s) }}</option>{% endfor %}</select>
+    <select name="active" onchange="this.form.submit()"><option value="">{{ t('filter_any') }}</option><option value="1" {{ 'selected' if act == '1' }}>{{ t('active') }}</option><option value="0" {{ 'selected' if act == '0' }}>{{ t('inactive') }}</option></select></div>
+  </details>
+</form>
+<a class="btn accent sm" href="{{ url_for('admin_doctor') }}">＋ {{ t('add') }}</a>
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for d in rows %}<a class="card tap row" href="{{ url_for('admin_doctor', did=d.id) }}">{{ avatar(doctor_photo(d.photo, d.id), d.name, 52, None if d.active else 'var(--grey)') }}<div class="grow"><div class="bold">{{ d.name }}</div><div class="muted small">{{ spec(d.specialty) }}  {{ fmt_phone(d.phone) }}</div></div>{% if not d.active %}<span class="chip">{{ t('inactive') }}</span>{% endif %}</a>{% endfor %}
+{% endblock %}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{ title or t('app_title') }}</title>
+<meta name="theme-color" content="#0e7c86" media="(prefers-color-scheme: light)">
+<link rel="manifest" href="{{ url_for('manifest') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HospitalBook">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+{% from '_m.html' import avatar with context %}
+<header class="top">
+  {% if back %}<a class="ib" href="{{ back }}" aria-label="{{ t('back') }}">←</a>{% endif %}
+  <h1>{{ title or t('app_title') }}</h1>
+  <div class="langs">{% for code, name in LANGS.items() %}<a class="{{ 'on' if code == lang }}" href="{{ url_for('set_lang', code=code, next=request.full_path.rstrip('?')) }}">{{ name }}</a>{% endfor %}</div>
+  <button class="ib" type="button" onclick="toggleTheme()" aria-label="theme">◐</button>
+  {% if user and user.role == 'patient' %}<a class="ib" href="{{ url_for('notifications') }}" aria-label="{{ t('notif_title') }}">🔔{% if unread %}<span class="dot">{{ unread }}</span>{% endif %}</a>{% endif %}
+  {% if user and user.role == 'admin' %}<a class="ib" href="{{ url_for('admin_more') }}" aria-label="{{ t('menu') }}">☰</a>{% endif %}
+</header>
+<main>
+  {% with msgs = get_flashed_messages() %}{% for kind, text in msgs %}<div class="flash {{ kind }}">{{ text }}</div>{% endfor %}{% endwith %}
+  {% block body %}{% endblock %}
+</main>
+{% if user %}
+<nav class="nav">
+{% if user.role == 'patient' %}
+  {% for ep, icon, key in (('home','🏠','nav_home'),('book','📅','nav_book'),('appts','🗓️','nav_appts'),('profile','👤','nav_profile')) %}
+  <a class="{{ 'on' if request.endpoint == ep or (ep == 'appts' and request.endpoint in ('appt_detail','appt_change')) }}" href="{{ url_for(ep) }}"><span>{{ icon }}</span>{{ t(key) }}</a>{% endfor %}
+{% else %}
+  {% for ep, icon, key, group in (('admin_dash','📊','nav_dash',('admin_dash',)),('admin_appts','🗓️','nav_appts',('admin_appts','admin_appt')),('admin_patients','👥','nav_patients',('admin_patients','admin_patient')),('admin_doctors','🩺','nav_doctors',('admin_doctors','admin_doctor')),('admin_sched','⏰','nav_sched',('admin_sched',))) %}
+  <a class="{{ 'on' if request.endpoint in group }}" href="{{ url_for(ep) }}"><span>{{ icon }}</span>{{ t(key) }}</a>{% endfor %}
+{% endif %}
+</nav>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% from '_m.html' import post with context %}{% block body %}
+<a class="card tap" href="{{ url_for('admin_wait') }}">⏳ {{ t('m_wait') }}</a>
+<a class="card tap" href="{{ url_for('admin_settings') }}">⚙️ {{ t('m_settings') }}</a>
+{{ post(url_for('logout'), '⎋ ' + t('m_logout'), 'out red', confirm=t('msg_confirm_logout')) }}
+{% endblock %}

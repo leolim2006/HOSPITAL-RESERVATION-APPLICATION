@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% from '_m.html' import appt_card with context %}{% block body %}
+<div class="tabs">{% for k in ('today', 'upcoming', 'all') %}<a class="{{ 'on' if scope == k }}" href="{{ url_for('admin_appts', scope=k, q=q or None) }}">{{ t(k) }}</a>{% endfor %}</div>
+<form class="btns" style="align-items:center"><input type="hidden" name="scope" value="{{ scope }}"><input name="q" value="{{ q }}" placeholder="{{ t('search_appt') }}" type="search"></form>
+<a class="btn accent sm" href="{{ url_for('admin_appt') }}">＋ {{ t('add') }}</a>
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for a in rows %}{{ appt_card(a, url_for('admin_appt', aid=a.id), 'patient') }}{% endfor %}
+{% endblock %}

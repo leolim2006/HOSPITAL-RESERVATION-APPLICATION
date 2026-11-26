@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, post with context %}{% set back = url_for('appts') %}{% block body %}
+{% set st = eff_status(a) %}
+<div class="card">
+  <div class="row">{{ avatar(doctor_photo(a.doctor_photo, a.doctor_id), a.doctor_name, 72) }}
+    <div><div class="bold" style="font-size:19px">{{ a.doctor_name }}</div><div class="muted" style="margin-bottom:6px">{{ spec(a.specialty) }}</div><span class="chip {{ STATUS_COLOR.get(st, '') }}">{{ t('st_' + st) }}</span></div></div>
+  <hr>
+  <div class="kv"><div><small>{{ t('date') }}</small><b>📅 {{ a.date }}<br>{{ weekday(a.date) }}</b></div><div><small>{{ t('time') }}</small><b>🕒 {{ a.time }}</b></div></div>
+  <hr>
+  <small class="muted">{{ t('reason_short') }}</small><div>{{ a.reason or '-' }}</div>
+  {% if a.created %}<div class="muted xs" style="margin-top:12px">{{ t('created') }}: {{ a.created }}</div>{% endif %}
+</div>
+{% if a.status == 'booked' and st == 'booked' %}
+  <a class="btn" href="{{ url_for('appt_change', aid=a.id) }}">🕒 {{ t('reschedule') }}</a>
+  {{ post(url_for('appt_cancel', aid=a.id), t('cancel_appt'), 'out red', confirm=t('msg_confirm_cancel')) }}
+{% endif %}
+{% endblock %}

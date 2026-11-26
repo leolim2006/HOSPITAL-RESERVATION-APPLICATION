@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+hospital_app/photos/
+.web_secret

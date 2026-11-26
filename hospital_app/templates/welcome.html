@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block body %}
+<div class="welcome">
+  <div style="font-size:64px">🏥</div>
+  <h2 style="margin:6px 0 4px;color:var(--primary-txt)">{{ t('app_title') }}</h2>
+  <p class="muted">{{ t('app_sub') }}</p>
+  <h3 style="margin:22px 0 12px">{{ t('who_are_you') }}</h3>
+  <a class="role" style="background:var(--primary)" href="{{ url_for('login_patient') }}"><span class="em">🧑‍⚕️</span><div><div class="bold" style="font-size:19px">{{ t('i_patient') }}</div><div style="opacity:.9">{{ t('i_patient_sub') }}</div></div></a>
+  <a class="role" style="background:var(--accent)" href="{{ url_for('login_admin') }}"><span class="em">🛡️</span><div><div class="bold" style="font-size:19px">{{ t('i_admin') }}</div><div style="opacity:.95">{{ t('i_admin_sub') }}</div></div></a>
+</div>
+{% endblock %}

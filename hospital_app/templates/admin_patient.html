@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, gender_pick, post with context %}{% set back = url_for('admin_patients') %}{% block body %}
+<form method="post" class="card">{{ csrf() }}
+  <label style="margin-top:0">{{ t('name') }}</label><input name="name" value="{{ p.name if p else '' }}" required>
+  <label>{{ t('ic') }}</label><input id="ic" name="ic" value="{{ fmt_ic(p.ic) if p else '' }}" inputmode="numeric" maxlength="14" required>
+  <div id="dobout" data-label="{{ t('dob_short') }}"></div>
+  <label>{{ t('phone') }}</label><input name="phone" value="{{ fmt_phone(p.phone) if p else '' }}" inputmode="tel" required>
+  <label>{{ t('emergency') }}</label><input name="emerg" value="{{ fmt_phone(p.emergency) if p else '' }}" inputmode="tel">
+  <label>{{ t('dob') }}</label><input name="dob" value="{{ p.dob if p else '' }}" placeholder="YYYY-MM-DD"><p class="muted xs">* {{ t('dob_auto') }}</p>
+  {{ gender_pick(p.gender if p else 'male') }}
+  <button class="btn green">{{ t('save') }}</button>
+</form>
+{% if pid %}
+  <h2 class="sec">{{ t('account') }}</h2>
+  <div class="card">
+    <div class="row">{% if acc %}{{ avatar(user_photo(acc.id), p.name, 64) }}{% endif %}<div class="muted">{{ acc.username if acc else t('no_account') }}</div></div>
+    {% if acc %}{{ post(url_for('admin_patient_action', pid=pid, action='reset'), t('reset_pass'), 'out accent sm', confirm=t('reset_pass') + '?') }}{% endif %}
+  </div>
+  <h2 class="sec">{{ t('history_of') }}</h2>
+  {% if not hist %}<p class="muted">{{ t('no_data') }}</p>{% endif %}
+  {% for h in hist %}<div class="small" style="padding:4px 2px">{{ h.date }} {{ h.time }} - {{ h.doctor_name }} <span class="muted">[{{ t('st_' + h.status) }}]</span></div>{% endfor %}
+  {{ post(url_for('admin_patient_action', pid=pid, action='delete'), t('delete'), 'red', confirm=t('msg_confirm_delete')) }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% set back = url_for('login_patient') %}{% from '_m.html' import pw_rules, gender_pick, avatar with context %}{% block body %}
+<div class="steps">{% for i in range(1, 5) %}<i class="{{ 'on' if i <= step }}"></i>{% endfor %}</div>
+<div class="muted small">{{ t('step_of', n=step, t=4) }}</div>
+<h2 style="margin:2px 2px 4px;color:var(--primary-txt)">{{ t('step%d_title' % step) }}</h2>
+<p class="muted">{{ t('step%d_sub' % step) }}</p>
+<form method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="step" value="{{ step }}">
+{% if step == 1 %}
+  <label>{{ t('name') }}</label><input name="name" value="{{ reg.name or '' }}" autocomplete="name" required>
+  <label>{{ t('ic') }}</label><input id="ic" name="ic" value="{{ fmt_ic(reg.ic) }}" inputmode="numeric" maxlength="14" placeholder="900101-07-1234" required>
+  <div id="dobout" class="bold" style="color:var(--green-txt);margin:8px 2px" data-label="{{ t('dob_short') }}">{% if dob %}{{ t('dob_short') }}: {{ dob }}{% endif %}</div>
+{% elif step == 2 %}
+  <label>{{ t('phone') }}</label><input name="phone" value="{{ fmt_phone(reg.phone) }}" inputmode="tel" autocomplete="tel" required>
+  <label>{{ t('emergency') }}</label><input name="emerg" value="{{ fmt_phone(reg.emerg) }}" inputmode="tel" required>
+  <label>{{ t('dob') }}</label><div class="card" style="margin:0"><b style="font-size:20px">📅 {{ dob or '-' }}</b></div>
+  <p class="muted xs">{{ t('dob_auto') }}</p>
+  {{ gender_pick(reg.gender) }}
+{% elif step == 3 %}
+  <label>{{ t('username') }}</label><input name="user" value="{{ reg.user or '' }}" autocapitalize="none" autocomplete="username" required>
+  <p class="muted xs">{{ t('reg_hint') }}</p>
+  <label>{{ t('new_password') }}</label><input id="pw" name="pw" type="password" autocomplete="new-password" required>
+  {{ pw_rules() }}
+  <label>{{ t('password2') }}</label><input name="pw2" type="password" autocomplete="new-password" required>
+{% else %}
+  <div class="center" style="margin:10px 0">{{ avatar(None, reg.name, 110) }}</div>
+  <label>{{ t('change_photo') }}</label><input type="file" name="photo" accept="image/*">
+{% endif %}
+  <div class="btns" style="margin-top:14px">
+    {% if step > 1 %}<button class="btn out" name="go" value="back" formnovalidate>← {{ t('back') }}</button>{% endif %}
+    <button class="btn {{ 'green' if step == 4 }}" name="go" value="next">{{ t('finish') if step == 4 else t('next') + ' →' }}</button>
+  </div>
+</form>
+{% endblock %}

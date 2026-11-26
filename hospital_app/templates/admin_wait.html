@@ -1,0 +1,7 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, post with context %}{% set back = url_for('admin_more') %}{% block body %}
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for w in rows %}<div class="card">
+  <div class="row">{{ avatar(doctor_photo(w.doctor_photo, w.doctor_id), w.doctor_name) }}<div><div class="bold">{{ w.patient_name }}  <span class="muted small">{{ fmt_phone(w.phone) }}</span></div><div class="small">{{ w.doctor_name }} · {{ w.date }}</div></div></div>
+  <div class="btns">{{ post(url_for('admin_wait_action', wid=w.id, action='offer'), t('offer_slot'), 'green sm') }}{{ post(url_for('admin_wait_action', wid=w.id, action='remove'), t('remove'), 'out red sm', confirm=t('msg_confirm_delete')) }}</div>
+</div>{% endfor %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, appt_card, post with context %}{% block body %}
+<div class="tabs"><a class="{{ 'on' if tab == 'upcoming' }}" href="{{ url_for('appts') }}">{{ t('upcoming') }}</a><a class="{{ 'on' if tab == 'history' }}" href="{{ url_for('appts', tab='history') }}">{{ t('history') }}</a></div>
+{% for w, slot in waits %}<div class="card">
+  <div class="row">{{ avatar(doctor_photo(w.doctor_photo, w.doctor_id), w.doctor_name) }}<div><div class="muted xs">{{ t('waiting_for') }}</div><div class="bold">{{ w.doctor_name }}</div><div class="small">{{ w.date }}</div></div></div>
+  {% if slot %}<p class="bold" style="color:var(--green-txt)">{{ t('slot_ready') }}</p>{% endif %}
+  <div class="btns">{% if slot %}{{ post(url_for('wait_take', wid=w.id), t('book_slot', time=slot), 'green sm') }}{% endif %}{{ post(url_for('wait_leave', wid=w.id), t('leave_wait'), 'out red sm') }}</div>
+</div>{% endfor %}
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for a in rows %}{{ appt_card(a, url_for('appt_detail', aid=a.id)) }}{% endfor %}
+{% endblock %}

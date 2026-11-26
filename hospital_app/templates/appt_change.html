@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% from '_m.html' import calendar with context %}{% set back = url_for('appt_detail', aid=a.id) %}{% block body %}
+<div class="card"><div class="bold">{{ a.doctor_name }}</div><div class="muted small">{{ spec(a.specialty) }} · {{ a.date }} {{ a.time }}</div></div>
+<h2 class="sec">{{ t('choose_date') }}</h2>
+{{ calendar(cal, 'appt_change', {'aid': a.id}, month, day) }}
+{% if day %}
+<form method="post" class="card">{{ csrf() }}<input type="hidden" name="date" value="{{ day }}">
+  <h3>{{ t('choose_time') }}: {{ day }}</h3>
+  <div class="slots" style="margin:10px 0">{% for tm, free in slots %}{% if free %}<label><input type="radio" name="time" value="{{ tm }}" required {{ 'checked' if day == a.date and tm == a.time }}><b>{{ tm }}</b></label>{% else %}<span>{{ tm }}</span>{% endif %}{% endfor %}</div>
+  <button class="btn green">{{ t('save') }}</button>
+</form>{% endif %}
+{% endblock %}

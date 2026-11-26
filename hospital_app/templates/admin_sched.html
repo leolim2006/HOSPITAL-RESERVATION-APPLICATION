@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, calendar with context %}{% block body %}
+<h2 class="sec" style="margin-top:0">{{ t('sched_for') }}</h2>
+<form><select name="doctor" onchange="this.form.submit()"><option value="">{{ t('choose_doctor') }}</option>{% for d in docs %}<option value="{{ d.id }}" {{ 'selected' if d.id == did }}>{{ d.name }} - {{ spec(d.specialty) }}</option>{% endfor %}</select></form>
+{% if doc %}
+  <div class="card row" style="margin-top:12px">{{ avatar(doctor_photo(doc.photo, doc.id), doc.name) }}<div><div class="bold">{{ doc.name }}</div><div class="muted small">{{ spec(doc.specialty) }}</div></div></div>
+  <h2 class="sec">{{ t('choose_date') }}</h2>
+  {{ calendar(cal, 'admin_sched', {'doctor': did}, month, day) }}
+  {% if day %}
+  <form method="post" class="card">{{ csrf() }}<input type="hidden" name="doctor" value="{{ did }}"><input type="hidden" name="date" value="{{ day }}">
+    <div class="bold">{{ day }} {{ weekday(day) }}</div>
+    <div class="filters"><div><label>{{ t('start') }}</label><select name="start">{% for x in times %}<option {{ 'selected' if x == '09:00' }}>{{ x }}</option>{% endfor %}</select></div>
+    <div><label>{{ t('end') }}</label><select name="end">{% for x in times %}<option {{ 'selected' if x == '12:00' }}>{{ x }}</option>{% endfor %}</select></div></div>
+    <div class="filters"><div><label>{{ t('slot_min') }}</label><select name="slot">{% for x in (10, 15, 20, 30, 45, 60) %}<option {{ 'selected' if x == 30 }}>{{ x }}</option>{% endfor %}</select></div>
+    <div><label>{{ t('repeat') }} ({{ t('weeks') }})</label><select name="weeks">{% for x in (1, 2, 4, 8) %}<option>{{ x }}</option>{% endfor %}</select></div></div>
+    <button class="btn green">＋ {{ t('add_sched') }}</button>
+  </form>{% else %}<p class="muted center">{{ t('pick_date_first') }}</p>{% endif %}
+  <h2 class="sec">{{ t('sched_list') }}</h2>
+  {% if not rows %}<p class="muted">{{ t('no_schedule') }}</p>{% endif %}
+  {% for s in rows %}<form method="post" class="card row" data-confirm="{{ t('msg_confirm_delete') }}">{{ csrf() }}<input type="hidden" name="do" value="delete"><input type="hidden" name="sid" value="{{ s.id }}"><input type="hidden" name="doctor" value="{{ did }}">
+    <div class="grow"><div class="bold">{{ s.date }}</div><div class="small">{{ s.start }} - {{ s.end }} ({{ s.slot_min }} {{ t('min') }}) · {{ t('booked_count', n=counts[s.id]) }}</div></div>
+    <button class="btn out red sm" style="width:auto;margin:0" aria-label="{{ t('delete') }}">🗑</button></form>{% endfor %}
+{% endif %}
+{% endblock %}

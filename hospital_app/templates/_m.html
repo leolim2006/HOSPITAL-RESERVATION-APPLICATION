@@ -1,0 +1,49 @@
+{% macro avatar(url, name, size=52, color=None) %}
+<div class="avatar" style="--s:{{ size }}px;{% if color %}background:{{ color }}{% endif %}">{% if url %}<img src="{{ url }}" alt="">{% else %}{{ initial(name) }}{% endif %}</div>
+{% endmacro %}
+
+{% macro appt_card(a, href, who='doctor') %}
+{% set st = eff_status(a) %}
+<a class="card tap row" href="{{ href }}">
+  {{ avatar(doctor_photo(a.doctor_photo, a.doctor_id), a.doctor_name) }}
+  <div class="grow">
+    <div class="bold">{{ a.patient_name if who == 'patient' else a.doctor_name }}</div>
+    <div class="muted small">{% if who == 'patient' %}{{ a.doctor_name }}{% else %}{{ spec(a.specialty) }}{% endif %}</div>
+    <div class="small bold" style="margin-top:2px">{{ a.date }} {{ weekday(a.date) }}  ·  {{ a.time }}</div>
+  </div>
+  <span class="chip {{ STATUS_COLOR.get(st, '') }}">{{ t('st_' + st) }}</span>
+</a>
+{% endmacro %}
+
+{# month calendar. endpoint + keep = the page and the query values to keep; choosing a day sets date=... #}
+{% macro calendar(cal, endpoint, keep, month, sel) %}
+<div class="cal">
+  <div class="head">
+    {% if cal.can_prev %}<a href="{{ url_for(endpoint, **dict(keep, m=cal.prev)) }}">‹</a>{% else %}<span>‹</span>{% endif %}
+    <b>{{ cal.title }}</b>
+    <a href="{{ url_for(endpoint, **dict(keep, m=cal.next)) }}">›</a>
+  </div>
+  <div class="g">
+    {% for w in cal.weekdays %}<div class="wd">{{ w }}</div>{% endfor %}
+    {% for week in cal.weeks %}{% for c in week %}
+      {% if not c.inside %}<div class="d out"></div>
+      {% elif c.on %}<a class="d {{ c.status or '' }} {{ 'pick' if c.iso == sel }} {{ 'today' if c.today }}" href="{{ url_for(endpoint, **dict(keep, m=month, date=c.iso)) }}">{{ c.day }}</a>
+      {% else %}<div class="d {{ 'today' if c.today }}">{{ c.day }}</div>{% endif %}
+    {% endfor %}{% endfor %}
+  </div>
+</div>
+<div class="legend"><span><i style="background:var(--light-green)"></i>{{ t('legend_free') }}</span><span><i style="background:var(--light-orange)"></i>{{ t('legend_full') }}</span><span><i style="background:var(--primary)"></i>{{ t('legend_sel') }}</span></div>
+{% endmacro %}
+
+{% macro pw_rules() %}
+<ul class="rules"><li>{{ t('rule_len') }}</li><li>{{ t('rule_cap') }}</li><li>{{ t('rule_special') }}</li></ul>
+{% endmacro %}
+
+{% macro gender_pick(value) %}
+<label>{{ t('gender') }}</label>
+<select name="gender"><option value="male" {{ 'selected' if value != 'female' }}>{{ t('male') }}</option><option value="female" {{ 'selected' if value == 'female' }}>{{ t('female') }}</option></select>
+{% endmacro %}
+
+{% macro post(action, label, cls='', confirm=None, next=None) %}
+<form method="post" action="{{ action }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>{{ csrf() }}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="btn {{ cls }}">{{ label }}</button></form>
+{% endmacro %}

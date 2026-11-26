@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block body %}
+{% if not rows %}<p class="muted center" style="margin-top:40px">{{ t('notif_empty') }}</p>{% endif %}
+{% for n in rows %}<div class="card"><div class="xs muted">{{ n.created[:16] }} {% if n.id in fresh %}<span class="chip accent">{{ t('notif_new') }}</span>{% endif %}</div><div class="note" style="margin-top:4px">{{ note_text(n) }}</div></div>{% endfor %}
+{% if rows %}<form method="post" data-confirm="{{ t('notif_clear') }}?">{{ csrf() }}<button class="btn out red">{{ t('notif_clear') }}</button></form>{% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}{% set back = url_for('welcome') %}{% block body %}
+<h2 style="margin:6px 2px 0;color:var(--primary-txt)">{{ t('welcome_back') }}</h2>
+<form method="post" autocomplete="on">{{ csrf() }}
+  <label>{{ t('username') }}</label><input name="username" autocapitalize="none" autocomplete="username" required>
+  <label>{{ t('password') }}</label><input name="password" type="password" autocomplete="current-password" required>
+  <button class="btn" style="margin-top:20px">{{ t('login') }}</button>
+</form>
+{% if role == 'patient' %}
+  <p class="muted center small">{{ t('new_patient_q') }}</p>
+  <a class="btn out" href="{{ url_for('register') }}">{{ t('create_account') }}</a>
+  <p class="muted center xs">{{ t('sample_hint') }}</p>
+{% else %}<p class="muted center xs">{{ t('admin_hint') }}</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block body %}
+<h2 style="margin:4px 2px;color:var(--primary-txt);font-size:26px">{{ t('sym_title') }}</h2>
+<p class="muted">{{ t('sym_sub') }}</p>
+<div class="sym">{% for k in keys %}<a class="card tap" href="{{ url_for('book', sym=k) }}"><span class="em">{{ SYM_ICON.get(k, '🩺') }}</span>{{ t('sym_' + k) }}</a>{% endfor %}</div>
+{% endblock %}

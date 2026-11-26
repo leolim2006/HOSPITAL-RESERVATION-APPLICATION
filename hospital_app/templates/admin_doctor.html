@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, post with context %}{% set back = url_for('admin_doctors') %}{% block body %}
+<form method="post" enctype="multipart/form-data" class="card">{{ csrf() }}
+  <div class="center" style="display:flex;justify-content:center">{{ avatar(doctor_photo(d.photo, d.id) if d else None, d.name if d else '?', 96) }}</div>
+  <label>{{ t('doctor_pic') }}</label><input type="file" name="photo" accept="image/*">
+  {% if d and d.photo and d.photo != 'none' %}<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="remove_photo" value="1" style="width:auto;min-height:0"> {{ t('remove_photo') }}</label>{% endif %}
+  <label>{{ t('name') }}</label><input name="name" value="{{ d.name if d else '' }}" required>
+  <label>{{ t('specialty') }}</label><select name="spec" required><option value="">{{ t('specialty_hint') }}</option>{% for s in specs %}<option value="{{ s }}" {{ 'selected' if d and d.specialty == s }}>{{ spec(s) }}</option>{% endfor %}{% if d and d.specialty and d.specialty not in specs %}<option selected>{{ d.specialty }}</option>{% endif %}</select>
+  <label>{{ t('phone') }}</label><input name="phone" value="{{ fmt_phone(d.phone) if d else '' }}" inputmode="tel">
+  <label>{{ t('qualification') }}</label><input name="qual" value="{{ d.qualification or '' if d else '' }}" required>
+  <label>{{ t('license') }}</label><input name="lic" value="{{ d.license or '' if d else '' }}" required>
+  <label>{{ t('status') }}</label><select name="active"><option value="1" {{ 'selected' if not d or d.active }}>{{ t('active') }}</option><option value="0" {{ 'selected' if d and not d.active }}>{{ t('inactive') }}</option></select>
+  <button class="btn green">{{ t('save') }}</button>
+</form>
+{% if did %}{{ post(url_for('admin_doctor_delete', did=did), t('delete'), 'red', confirm=t('msg_confirm_delete')) }}{% endif %}
+{% endblock %}

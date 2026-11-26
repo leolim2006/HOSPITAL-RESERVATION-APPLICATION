@@ -61,3 +61,19 @@ The database file `hospital.db` and the `photos/` folder are created next to `ma
 - **Appointment details:** patients tap a booking to see a neat card (doctor picture, date, time, reason) and the Change time / Cancel buttons.
 - **Change a doctor picture:** Admin > Doctors > tap a doctor. Use Change picture (file or camera, then rotate and confirm) or Remove picture.
 - Doctor pictures show everywhere a doctor appears: appointment lists, details, waiting list, booking steps, reschedule and schedule pages.
+
+
+## Phone web app version (Flask)
+
+The same hospital system as a phone-size web app. It reuses `services.py`, `database.py` and `i18n.py`. Only the screens are new (`web.py`, `templates/`, `static/`).
+
+Run on the PC:
+
+    pip install -r requirements.txt
+    python web.py
+
+Open the address it prints (for example `http://192.168.1.5:5000`) in the phone browser. The phone must be on the same Wi-Fi.
+Then use **Add to Home Screen** (iPhone: Safari Share button; Android: Chrome menu). It opens full screen like an app.
+
+Logins are the same: `admin / admin123`, and `ali_hassan / Patient@123`.
+Tests: `python test_web.py` (web pages) and `python test_system.py` (logic).

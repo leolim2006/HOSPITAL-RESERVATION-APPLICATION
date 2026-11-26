@@ -1,0 +1,45 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar, calendar with context %}{% set back = url_for('book') %}{% block body %}
+<div class="card row">
+  <div class="avatar" style="--s:54px;font-size:28px">{{ SYM_ICON.get(sym, '🩺') }}</div>
+  <div class="grow"><div class="bold" style="font-size:18px">{{ t('sym_' + sym) }}</div><div class="muted small">{% for s in specs %}{{ spec(s) }}{% if not loop.last %}, {% endif %}{% endfor %}</div></div>
+  <a class="btn out sm" style="width:auto;margin:0" href="{{ url_for('book') }}">{{ t('change') }}</a>
+</div>
+{% if urgent %}<div class="card warn"><span style="font-size:30px">⚠️</span><div>{{ t('urgent_warn') }}</div></div>{% endif %}
+<div class="card tint">
+  <div class="bold" style="color:var(--primary-txt)">{{ t('earliest_title') }}</div>
+  {% if earliest %}
+    <div class="bold" style="font-size:18px;margin:4px 0 8px">{{ earliest.doctor.name }}<br>{{ earliest.date }}  {{ earliest.time }}</div>
+    <a class="btn sm" href="{{ url_for('book', sym=sym, date=earliest.date, did=earliest.doctor.id, time=earliest.time, m=earliest.date[:7]) }}">⚡ {{ t('earliest_use') }}</a>
+  {% else %}<div class="muted">{{ t('earliest_none') }}</div>{% endif %}
+</div>
+<h2 class="sec">{{ t('choose_date') }}</h2>
+{{ calendar(cal, 'book', {'sym': sym}, month, day) }}
+{% if not day %}<p class="muted center">{{ t('pick_date_first') }}</p>
+{% else %}
+  <h2 class="sec">{{ t('suitable_doctors') }}</h2>
+  {% if not opts %}<p class="muted">{{ t('no_doctor_day') }}</p>{% endif %}
+  {% for o in opts %}{% set d = o.doctor %}
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      {{ avatar(doctor_photo(d.photo, d.id), d.name) }}
+      <div class="grow"><div class="bold">{{ d.name }}</div><div class="muted small">{{ spec(d.specialty) }}</div>
+        {% if d.qualification %}<div class="muted xs">{{ d.qualification }}</div>{% endif %}{% if d.license %}<div class="muted xs">{{ t('license') }}: {{ d.license }}</div>{% endif %}</div>
+      <span class="chip {{ 'green' if o.free else 'accent' }}">{{ t('free_n', n=o.free) if o.free else t('full_label') }}</span>
+    </div>
+    <div class="slots">{% for tm, free in o.slots %}
+      {% if free %}<a class="{{ 'sel' if pick and pick.doctor.id == d.id and pick.time == tm }}" href="{{ url_for('book', sym=sym, date=day, did=d.id, time=tm, m=month) }}">{{ tm }}</a>{% else %}<span>{{ tm }}</span>{% endif %}
+    {% endfor %}</div>
+    {% if not o.free %}<form method="post" action="{{ url_for('book_wait') }}">{{ csrf() }}<input type="hidden" name="sym" value="{{ sym }}"><input type="hidden" name="did" value="{{ d.id }}"><input type="hidden" name="date" value="{{ day }}"><button class="btn accent sm">⏳ {{ t('join_wait') }}</button></form>{% endif %}
+  </div>{% endfor %}
+{% endif %}
+{% if pick %}
+  <h2 class="sec">{{ t('your_pick_is') }}</h2>
+  <form method="post" action="{{ url_for('book_confirm') }}" class="card tint">{{ csrf() }}
+    <input type="hidden" name="sym" value="{{ sym }}"><input type="hidden" name="did" value="{{ pick.doctor.id }}"><input type="hidden" name="date" value="{{ day }}"><input type="hidden" name="time" value="{{ pick.time }}">
+    <div class="row">{{ avatar(doctor_photo(pick.doctor.photo, pick.doctor.id), pick.doctor.name, 60) }}<div><div class="bold">{{ pick.doctor.name }}</div><div class="muted small">{{ spec(pick.doctor.specialty) }}</div></div></div>
+    <div class="bold" style="font-size:21px;margin-top:10px">{{ day }}  {{ pick.time }}</div>
+    <label>{{ t('reason') }}</label><input name="reason" maxlength="200">
+    <button class="btn green" style="min-height:60px">✔ {{ t('book_now') }}</button>
+  </form>
+{% endif %}
+{% endblock %}

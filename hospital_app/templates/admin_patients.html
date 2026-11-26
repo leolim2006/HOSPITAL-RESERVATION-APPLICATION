@@ -1,0 +1,6 @@
+{% extends 'base.html' %}{% from '_m.html' import avatar with context %}{% block body %}
+<form><input name="q" value="{{ q }}" placeholder="{{ t('search_hint') }}" type="search"></form>
+<a class="btn accent sm" href="{{ url_for('admin_patient') }}">＋ {{ t('add') }}</a>
+{% if not rows %}<p class="muted center">{{ t('no_data') }}</p>{% endif %}
+{% for p in rows %}<a class="card tap row" href="{{ url_for('admin_patient', pid=p.id) }}">{{ avatar(patient_photo(p.id), p.name) }}<div class="grow"><div class="bold">{{ p.name }}</div><div class="muted small">{{ fmt_ic(p.ic) }}  {{ fmt_phone(p.phone) }}</div></div></a>{% endfor %}
+{% endblock %}
