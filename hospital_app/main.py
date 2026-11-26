@@ -183,7 +183,7 @@ class HospitalApp(tk.Tk):
             self.bell_count = self.system.notes.unread(self.user["patient_id"])
             BellButton(right, self.bell_count, self.open_bell, PRIMARY).pack(side="right", padx=(S(2), S(8)))
         for code in reversed(list(LANGS)):
-            Btn(right, LANGS[code], lambda c=code: self.set_lang(c), color=ACCENT if code == self.tr.lang else PRIMARY_DARK,
+            Btn(right, LANGS[code], lambda c=code: self.set_lang(c), color=ACCENT if code == self.tr.lang else "#ffe08a",
                 height=40, size=14, width=48 if code == "zh" else 42, bg=PRIMARY, radius=12).pack(side="right", padx=S(3), pady=S(12))
         tg = tk.Label(right, image=icon_image("white-balance-sunny" if tkui.THEME == "dark" else "weather-night", S(28), ON),
                       bg=PRIMARY, cursor="hand2")
