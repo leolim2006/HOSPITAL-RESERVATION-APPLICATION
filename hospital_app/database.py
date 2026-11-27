@@ -59,7 +59,7 @@ class Database:
             appointment_id TEXT REFERENCES appointments(id));
         CREATE TABLE IF NOT EXISTS notifications(
             id TEXT PRIMARY KEY,
-            patient_id TEXT NOT NULL,
+            patient_id TEXT NOT NULL REFERENCES patients(id),
             appointment_id TEXT REFERENCES appointments(id),
             key TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}',
             created TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
@@ -87,7 +87,24 @@ class Database:
         for table, col in (("patients", "phone"), ("patients", "emergency"), ("doctors", "phone")):   # 0123456789 -> 012-3456789
             for r in self.conn.execute(f"SELECT id,{col} FROM {table} WHERE {col} GLOB '[0-9]*' AND {col} NOT LIKE '%-%'").fetchall():
                 self.conn.execute(f"UPDATE {table} SET {col}=? WHERE id=?", (r[1][:3] + "-" + r[1][3:], r["id"]))
+        if "patients" not in [r["table"] for r in self.conn.execute("PRAGMA foreign_key_list(notifications)")]:
+            self._rebuild_notifications()          # older file: add the PatientID foreign key (DBDL)
         self.conn.commit()
+
+    def _rebuild_notifications(self):
+        self.conn.commit()
+        self.conn.execute("PRAGMA foreign_keys = OFF")
+        self.conn.execute("ALTER TABLE notifications RENAME TO old_notifications")
+        self.conn.executescript("""
+        CREATE TABLE notifications(
+            id TEXT PRIMARY KEY,
+            patient_id TEXT NOT NULL REFERENCES patients(id),
+            appointment_id TEXT REFERENCES appointments(id),
+            key TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}',
+            created TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO notifications SELECT * FROM old_notifications WHERE patient_id IN (SELECT id FROM patients);
+        DROP TABLE old_notifications;""")
+        self.conn.execute("PRAGMA foreign_keys = ON")
 
     def _upgrade_ids(self):
         """An old database file has number IDs (1, 2, 3). Copy it into tables that use P0001-style codes."""
