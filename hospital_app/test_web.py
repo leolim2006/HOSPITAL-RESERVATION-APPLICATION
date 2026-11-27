@@ -100,7 +100,7 @@ class WebTest(unittest.TestCase):
     def free_slot(self, c, sym="skin"):
         """Find a day and a doctor with a free time through the booking page."""
         html = c.get(f"/book?sym={sym}").get_data(as_text=True)
-        m = re.search(r'href="(/book\?[^"]*date=[^"]*did=\d+[^"]*time=[^"]+)"', html)
+        m = re.search(r'href="(/book\?[^"]*date=[^"]*did=[A-Z]\d+[^"]*time=[^"]+)"', html)
         self.assertTrue(m, "earliest link missing")
         return m.group(1).replace("&amp;", "&")
 
@@ -115,7 +115,7 @@ class WebTest(unittest.TestCase):
         # same time again -> refused (double booking)
         r = self.post(c, "/book/confirm", {"sym": "skin", "did": q["did"], "date": q["date"], "time": q["time"]}, token_page="/book")
         self.assertIn("flash err", r.get_data(as_text=True))
-        aid = int(re.search(r'/appts/(\d+)', c.get("/appts").get_data(as_text=True)).group(1))
+        aid = re.search(r'/appts/([A-Z]\d+)', c.get("/appts").get_data(as_text=True)).group(1)
         det = c.get(f"/appts/{aid}").get_data(as_text=True)
         self.assertIn("rash", det)
         self.assertEqual(c.get(f"/appts/{aid}/change?date={q['date']}").status_code, 200)
@@ -144,7 +144,7 @@ class WebTest(unittest.TestCase):
             if "/book/wait" in html:
                 break
         self.assertIn("/book/wait", html)
-        did = re.search(r'name="did" value="(\d+)"', html.split("/book/wait")[1]).group(1)
+        did = re.search(r'name="did" value="([A-Z]\d+)"', html.split("/book/wait")[1]).group(1)
         r = self.post(c, "/book/wait", {"sym": "fever", "did": did, "date": day}, token_page="/book")
         self.assertIn("flash ok", r.get_data(as_text=True))
         r = self.post(c, "/book/wait", {"sym": "fever", "did": did, "date": day}, token_page="/book")
@@ -201,7 +201,7 @@ class WebTest(unittest.TestCase):
         self.assertIn("New Walkin", r.get_data(as_text=True))
         r = self.post(c, "/admin/patients/new", base, token_page="/admin/patients/new")      # same IC
         self.assertIn("flash err", r.get_data(as_text=True))
-        pid = int(re.search(r'href="/admin/patients/(\d+)"[^>]*>(?:(?!</a>).)*New Walkin', c.get("/admin/patients").get_data(as_text=True), re.S).group(1))
+        pid = re.search(r'href="/admin/patients/([A-Z]\d+)"[^>]*>(?:(?!</a>).)*New Walkin', c.get("/admin/patients").get_data(as_text=True), re.S).group(1)
         self.assertEqual(c.get(f"/admin/patients/{pid}").status_code, 200)
         r = self.post(c, f"/admin/patients/{pid}/delete", token_page="/admin/patients")
         self.assertIn("flash ok", r.get_data(as_text=True))
@@ -213,7 +213,7 @@ class WebTest(unittest.TestCase):
         self.assertIn("flash err", r.get_data(as_text=True))
         r = self.post(c, "/admin/doctors/new", d, token_page="/admin/doctors/new")
         self.assertIn("Dr. Test Case", r.get_data(as_text=True))
-        did = int(re.search(r'/admin/doctors/(\d+)"[^>]*>.{0,300}?Dr\. Test Case', c.get("/admin/doctors").get_data(as_text=True), re.S).group(1))
+        did = re.search(r'/admin/doctors/([A-Z]\d+)"[^>]*>.{0,300}?Dr\. Test Case', c.get("/admin/doctors").get_data(as_text=True), re.S).group(1)
         day = (date.today() + timedelta(days=3)).isoformat()
         form = {"doctor": did, "date": day, "start": "09:00", "end": "11:00", "slot": "30", "weeks": "2"}
         r = self.post(c, "/admin/schedule", form, token_page="/admin/schedule")
@@ -225,19 +225,19 @@ class WebTest(unittest.TestCase):
         pc, _ = self.login("tan_ah_kow")
         self.assertIn("Dr. Test Case", pc.get(f"/book?sym=chest&date={day}").get_data(as_text=True))
         # admin books for a patient, then the doctor cannot be deleted
-        r = self.post(c, "/admin/appts/new", {"patient": 1, "doctor": did, "date": day, "time": "09:30", "reason": "check", "do": "save"}, token_page="/admin/appts/new")
+        r = self.post(c, "/admin/appts/new", {"patient": "P0001", "doctor": did, "date": day, "time": "09:30", "reason": "check", "do": "save"}, token_page="/admin/appts/new")
         self.assertIn("flash ok", r.get_data(as_text=True))
         r = self.post(c, f"/admin/doctors/{did}/delete", token_page="/admin/doctors")
         self.assertIn("flash err", r.get_data(as_text=True))
         # step "show times" lists free times
-        r = self.post(c, "/admin/appts/new", {"patient": 2, "doctor": did, "date": day, "show": 1}, token_page="/admin/appts/new")
+        r = self.post(c, "/admin/appts/new", {"patient": "P0002", "doctor": did, "date": day, "show": 1}, token_page="/admin/appts/new")
         self.assertIn('value="09:00"', r.get_data(as_text=True))
         self.assertNotIn('value="09:30"', r.get_data(as_text=True))           # already taken
 
     def test_admin_appointment_actions_and_waiting(self):
         c = self.admin()
         html = c.get("/admin/appts?scope=all").get_data(as_text=True)
-        ids = re.findall(r'/admin/appts/(\d+)"', html)
+        ids = re.findall(r'/admin/appts/([A-Z]\d+)"', html)
         self.assertTrue(ids)
         self.assertEqual(c.get(f"/admin/appts/{ids[0]}").status_code, 200)
         w = c.get("/admin/waiting").get_data(as_text=True)

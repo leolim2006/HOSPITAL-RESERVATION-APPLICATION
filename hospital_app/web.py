@@ -19,7 +19,7 @@ from PIL import Image, ImageOps
 
 from database import Database
 from i18n import LANGS, MONTHS, WEEKDAYS, Translator
-from services import (AppError, DEMO_DOCTORS, HospitalSystem, SymptomGuide, dob_from_ic, password_rules,
+from services import (AppError, DEMO_DOCTORS, GENDERS, HospitalSystem, SymptomGuide, dob_from_ic, password_rules,
                       picture_path)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -221,7 +221,7 @@ def create_app(db_path=None, demo=True):
     def manifest():
         return send_from_directory(os.path.join(HERE, "static"), "manifest.json", mimetype="application/manifest+json")
 
-    @app.route("/photo/user/<int:uid>")
+    @app.route("/photo/user/<uid>")
     def photo_user(uid):
         if not g.user:
             abort(403)
@@ -231,7 +231,7 @@ def create_app(db_path=None, demo=True):
             abort(404)
         return send_file(path, max_age=60)
 
-    @app.route("/photo/doctor/<int:did>")
+    @app.route("/photo/doctor/<did>")
     def photo_doctor(did):
         row = g.db.one("SELECT photo FROM doctors WHERE id=?", (did,))
         path = picture_path(row["photo"]) if row else None
@@ -303,7 +303,7 @@ def create_app(db_path=None, demo=True):
                                       g.sys.auth.check_ic_available(reg["ic"], reg["name"])))
             elif step == 2:
                 reg.update(phone=re.sub(r"[\s-]", "", f.get("phone", "")), emerg=re.sub(r"[\s-]", "", f.get("emerg", "")),
-                           gender="female" if f.get("gender") == "female" else "male")
+                           gender=f.get("gender") if f.get("gender") in GENDERS else "male")
                 reg["dob"] = dob_from_ic(reg.get("ic", "")) or ""
                 ok = attempt(lambda: g.sys.patients.check_fields(phone=reg["phone"], dob=reg["dob"], emergency=reg["emerg"]))
             elif step == 3:
@@ -373,7 +373,7 @@ def create_app(db_path=None, demo=True):
         year, month = pick_month(day)
         cal = month_grid(year, month, lambda iso: guide.day_status(sym, iso))
         opts = guide.options(sym, day) if day else []
-        did = request.args.get("did", type=int)
+        did = request.args.get("did", type=str)
         time = request.args.get("time")
         pick = None
         if day and did and time and any(o["doctor"]["id"] == did and (time, True) in o["slots"] for o in opts):
@@ -387,7 +387,7 @@ def create_app(db_path=None, demo=True):
         if (r := need("patient")):
             return r
         f = request.form
-        did, day, time = f.get("did", type=int), f.get("date"), f.get("time")
+        did, day, time = f.get("did", type=str), f.get("date"), f.get("time")
         if attempt(lambda: g.sys.booking.book(g.user["patient_id"], did, day, time, f.get("reason", ""))):
             d = g.sys.doctors.get(did)
             say("msg_booked", doctor=d["name"], date=day, time=time)
@@ -399,7 +399,7 @@ def create_app(db_path=None, demo=True):
         if (r := need("patient")):
             return r
         f = request.form
-        if attempt(lambda: g.sys.waiting.add(g.user["patient_id"], f.get("did", type=int), f.get("date"))):
+        if attempt(lambda: g.sys.waiting.add(g.user["patient_id"], f.get("did", type=str), f.get("date"))):
             say("msg_wait_added")
         return redirect(url_for("book", sym=f.get("sym"), date=f.get("date")))
 
@@ -413,7 +413,7 @@ def create_app(db_path=None, demo=True):
         waits = [(w, g.sys.waiting.slot_for_patient(w)) for w in g.sys.waiting.entries(pid)] if tab == "upcoming" else []
         return render_template("appts.html", tab=tab, rows=rows, waits=waits, title=g.tr.t("nav_appts"))
 
-    @app.route("/appts/<int:aid>")
+    @app.route("/appts/<aid>")
     def appt_detail(aid):
         if (r := need("patient")):
             return r
@@ -422,7 +422,7 @@ def create_app(db_path=None, demo=True):
             abort(404)
         return render_template("appt_detail.html", a=a, title=g.tr.t("details"))
 
-    @app.route("/appts/<int:aid>/change")
+    @app.route("/appts/<aid>/change")
     def appt_change(aid):
         if (r := need("patient")):
             return r
@@ -436,7 +436,7 @@ def create_app(db_path=None, demo=True):
         return render_template("appt_change.html", a=a, cal=cal, day=day, slots=slots, month=f"{year}-{month:02d}",
                                title=g.tr.t("reschedule"))
 
-    @app.route("/appts/<int:aid>/change", methods=["POST"])
+    @app.route("/appts/<aid>/change", methods=["POST"])
     def appt_change_save(aid):
         if (r := need("patient")):
             return r
@@ -449,7 +449,7 @@ def create_app(db_path=None, demo=True):
             return redirect(url_for("appt_detail", aid=aid))
         return redirect(url_for("appt_change", aid=aid, date=f.get("date")))
 
-    @app.route("/appts/<int:aid>/cancel", methods=["POST"])
+    @app.route("/appts/<aid>/cancel", methods=["POST"])
     def appt_cancel(aid):
         if (r := need("patient")):
             return r
@@ -460,7 +460,7 @@ def create_app(db_path=None, demo=True):
         say("msg_cancelled")
         return redirect(url_for("appts"))
 
-    @app.route("/waiting/<int:wid>/take", methods=["POST"])
+    @app.route("/waiting/<wid>/take", methods=["POST"])
     def wait_take(wid):
         if (r := need("patient")):
             return r
@@ -472,7 +472,7 @@ def create_app(db_path=None, demo=True):
             say("msg_booked", doctor=w["doctor_name"], date=w["date"], time=slot)
         return back_to("appts")
 
-    @app.route("/waiting/<int:wid>/leave", methods=["POST"])
+    @app.route("/waiting/<wid>/leave", methods=["POST"])
     def wait_leave(wid):
         if (r := need("patient")):
             return r
@@ -547,8 +547,8 @@ def create_app(db_path=None, demo=True):
         if aid and not a:
             abort(404)
         f = request.values
-        pid = f.get("patient", type=int) or (a["patient_id"] if a else None)
-        did = f.get("doctor", type=int) or (a["doctor_id"] if a else None)
+        pid = f.get("patient", type=str) or (a["patient_id"] if a else None)
+        did = f.get("doctor", type=str) or (a["doctor_id"] if a else None)
         day = valid_day(f.get("date")) or (a["date"] if a and "doctor" not in f else None)
         time = f.get("time") or (a["time"] if a and "doctor" not in f else None)
         reason = f.get("reason") if "reason" in f else (a["reason"] if a else "")
@@ -561,7 +561,7 @@ def create_app(db_path=None, demo=True):
                     status=status, slots=slots)
 
     @app.route("/admin/appts/new", methods=["GET", "POST"])
-    @app.route("/admin/appts/<int:aid>", methods=["GET", "POST"])
+    @app.route("/admin/appts/<aid>", methods=["GET", "POST"])
     def admin_appt(aid=None):
         if (r := need("admin")):
             return r
@@ -579,7 +579,7 @@ def create_app(db_path=None, demo=True):
         v = appt_form(aid)
         return render_template("admin_appt_form.html", **v, title=g.tr.t("edit_appt" if aid else "new_appt"))
 
-    @app.route("/admin/appts/<int:aid>/<action>", methods=["POST"])
+    @app.route("/admin/appts/<aid>/<action>", methods=["POST"])
     def admin_appt_action(aid, action):
         if (r := need("admin")):
             return r
@@ -605,7 +605,7 @@ def create_app(db_path=None, demo=True):
         return render_template("admin_patients.html", q=q, rows=g.sys.patients.search(q)[:100], title=g.tr.t("nav_patients"))
 
     @app.route("/admin/patients/new", methods=["GET", "POST"])
-    @app.route("/admin/patients/<int:pid>", methods=["GET", "POST"])
+    @app.route("/admin/patients/<pid>", methods=["GET", "POST"])
     def admin_patient(pid=None):
         if (r := need("admin")):
             return r
@@ -631,7 +631,7 @@ def create_app(db_path=None, demo=True):
         return render_template("admin_patient.html", p=p, pid=pid, acc=acc, hist=hist,
                                title=g.tr.t("edit_patient" if pid else "new_patient"))
 
-    @app.route("/admin/patients/<int:pid>/<action>", methods=["POST"])
+    @app.route("/admin/patients/<pid>/<action>", methods=["POST"])
     def admin_patient_action(pid, action):
         if (r := need("admin")):
             return r
@@ -658,7 +658,7 @@ def create_app(db_path=None, demo=True):
         return render_template("admin_doctors.html", q=q, fspec=spec, act=act, rows=rows, specs=SPECIALTIES, title=g.tr.t("nav_doctors"))
 
     @app.route("/admin/doctors/new", methods=["GET", "POST"])
-    @app.route("/admin/doctors/<int:did>", methods=["GET", "POST"])
+    @app.route("/admin/doctors/<did>", methods=["GET", "POST"])
     def admin_doctor(did=None):
         if (r := need("admin")):
             return r
@@ -686,7 +686,7 @@ def create_app(db_path=None, demo=True):
                      qualification=f.get("qual"), license=f.get("lic"), photo=d["photo"] if d else "")
         return render_template("admin_doctor.html", d=d, did=did, specs=SPECIALTIES, title=g.tr.t("edit_doctor" if did else "new_doctor"))
 
-    @app.route("/admin/doctors/<int:did>/delete", methods=["POST"])
+    @app.route("/admin/doctors/<did>/delete", methods=["POST"])
     def admin_doctor_delete(did):
         if (r := need("admin")):
             return r
@@ -700,11 +700,11 @@ def create_app(db_path=None, demo=True):
         if (r := need("admin")):
             return r
         docs = g.sys.doctors.all(active_only=True)
-        did = request.values.get("doctor", type=int)
+        did = request.values.get("doctor", type=str)
         if request.method == "POST":
             f = request.form
             if f.get("do") == "delete":
-                attempt(lambda: g.sys.schedules.delete(f.get("sid", type=int)))
+                attempt(lambda: g.sys.schedules.delete(f.get("sid", type=str)))
             else:
                 res = {}
 
@@ -731,7 +731,7 @@ def create_app(db_path=None, demo=True):
             return r
         return render_template("admin_wait.html", rows=g.sys.waiting.entries(), title=g.tr.t("m_wait"))
 
-    @app.route("/admin/waiting/<int:wid>/<action>", methods=["POST"])
+    @app.route("/admin/waiting/<wid>/<action>", methods=["POST"])
     def admin_wait_action(wid, action):
         if (r := need("admin")):
             return r

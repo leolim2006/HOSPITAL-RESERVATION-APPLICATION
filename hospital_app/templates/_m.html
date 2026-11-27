@@ -41,7 +41,7 @@
 
 {% macro gender_pick(value) %}
 <label>{{ t('gender') }}</label>
-<select name="gender"><option value="male" {{ 'selected' if value != 'female' }}>{{ t('male') }}</option><option value="female" {{ 'selected' if value == 'female' }}>{{ t('female') }}</option></select>
+<select name="gender">{% for g in ['male', 'female', 'other', 'not_say'] %}<option value="{{ g }}" {{ 'selected' if value == g }}>{{ t(g) }}</option>{% endfor %}</select>
 {% endmacro %}
 
 {% macro post(action, label, cls='', confirm=None, next=None) %}
