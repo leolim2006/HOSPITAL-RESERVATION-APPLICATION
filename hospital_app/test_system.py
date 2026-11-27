@@ -330,7 +330,7 @@ class TestNewRules(unittest.TestCase):
             a.register("990303091234", "Bob", "0123456711", "1999-03-03", "male", "bob_99", "Secret@1", "Secret@1", emergency="123")
         self.assertEqual(e.exception.key, "msg_emergency_bad")
         u = a.register("990303091234", "Bob", "0123456711", "1999-03-03", "male", "bob_99", "Secret@1", "Secret@1", emergency="012-2223333")
-        self.assertEqual(self.s.patients.get(u["patient_id"])["emergency"], "0122223333")
+        self.assertEqual(self.s.patients.get(u["patient_id"])["emergency"], "012-2223333")
 
     def test_error_messages_for_ic_password_date(self):
         keys = {}
@@ -351,7 +351,7 @@ class TestNewRules(unittest.TestCase):
         pid = u["patient_id"]
         p = self.s.patients.get(pid)
         self.s.patients.update(pid, p["ic"], "Ali Hassan B", p["phone"], p["dob"], p["gender"], "0192225555")
-        self.assertEqual(self.s.patients.get(pid)["emergency"], "0192225555")
+        self.assertEqual(self.s.patients.get(pid)["emergency"], "019-2225555")
         self.s.auth.login("ali_hassan", SAMPLE_PASSWORD, "patient")        # password is not changed by an edit
         self.s.auth.reset_password(pid)
         self.s.auth.login("ali_hassan", "Reset@123", "patient")
@@ -436,6 +436,86 @@ class TestBugFixes(unittest.TestCase):
                       (pid, self.d, (date.today() - timedelta(days=3)).isoformat()))
         self.assertEqual(self.s.booking.stats()["waiting"], before)
         self.assertEqual(len(self.s.waiting.entries()), before)
+
+
+class TestDataDictionary(unittest.TestCase):
+    """Rules from the data dictionary: code IDs, gender list, phone format, picture and qualification limits."""
+
+    def setUp(self):
+        self.s = HospitalSystem(Database(":memory:"), tempfile.mkdtemp())
+
+    def test_ids_are_codes(self):
+        p = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male")
+        d = self.s.doctors.add("Dr. A", "ENT", "0123456789", 1, "MBBS", "MMC 61000")
+        self.assertEqual((p, d), ("P0001", "D0001"))
+        self.assertEqual(self.s.patients.add("950202081111", "Siti", "0123456780", "1995-02-02", "female"), "P0002")
+        self.assertEqual(self.s.db.run("INSERT INTO schedules(doctor_id,date,start,end,slot_min) VALUES(?,?,?,?,?)",
+                                       (d, "2030-01-01", "09:00", "10:00", 30)), "S0001")
+
+    def test_phone_is_saved_with_a_dash(self):
+        p = self.s.patients.add("900101071234", "Ali", "0123456789", "1990-01-01", "male", "01122334455")
+        row = self.s.patients.get(p)
+        self.assertEqual((row["phone"], row["emergency"]), ("012-3456789", "011-22334455"))
+
+    def test_gender_choices(self):
+        for n, g in enumerate(("female", "other", "not_say")):
+            self.s.patients.add(f"90010107{n}234", f"P{n}", "0123456789", "1990-01-01", g)
+        with self.assertRaises(AppError):
+            self.s.patients.add("900101079999", "X", "0123456789", "1990-01-01", "robot")
+
+    def test_qualification_is_required_and_has_200_words(self):
+        d = self.s.doctors
+        d.add("Dr. A", "ENT", "", 1, " ".join(["word"] * 200), "MMC 1")
+        with self.assertRaises(AppError) as e:
+            d.add("Dr. B", "ENT", "", 1, " ".join(["word"] * 201), "MMC 2")
+        self.assertEqual(e.exception.key, "msg_qual_long")
+        with self.assertRaises(AppError):
+            d.add("Dr. C", "ENT", "", 1, None, "MMC 3")
+
+    def test_picture_max_2mb_and_type(self):
+        from PIL import Image
+        folder = tempfile.mkdtemp()
+        ok = os.path.join(folder, "a.png")
+        Image.new("RGB", (20, 20)).save(ok)
+        self.s.photos.load(ok)
+        bad_type = os.path.join(folder, "a.gif")
+        Image.new("RGB", (20, 20)).save(bad_type)
+        with self.assertRaises(AppError):
+            self.s.photos.load(bad_type)
+        big = os.path.join(folder, "big.png")
+        with open(big, "wb") as f:
+            f.write(b"0" * (2 * 1024 * 1024 + 1))
+        with self.assertRaises(AppError):
+            self.s.photos.load(big)
+
+    def test_old_database_with_number_ids_is_upgraded(self):
+        path = os.path.join(tempfile.mkdtemp(), "old.db")
+        import sqlite3
+        c = sqlite3.connect(path)
+        c.executescript("""
+        CREATE TABLE patients(id INTEGER PRIMARY KEY AUTOINCREMENT, ic TEXT, name TEXT, phone TEXT, dob TEXT, gender TEXT);
+        CREATE TABLE doctors(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, specialty TEXT, phone TEXT, active INTEGER);
+        CREATE TABLE schedules(id INTEGER PRIMARY KEY AUTOINCREMENT, doctor_id INTEGER, date TEXT, start TEXT, end TEXT, slot_min INTEGER);
+        CREATE TABLE appointments(id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER, doctor_id INTEGER, date TEXT, time TEXT, status TEXT, reason TEXT);
+        CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, password TEXT, role TEXT, patient_id INTEGER);
+        CREATE TABLE waiting_list(id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER, doctor_id INTEGER, date TEXT, status TEXT, created TEXT);
+        CREATE TABLE notifications(id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER, key TEXT, params TEXT, created TEXT, seen INTEGER);
+        INSERT INTO patients VALUES(7,'900101071234','Ali','0123456789','1990-01-01','male');
+        INSERT INTO doctors VALUES(3,'Dr. A','ENT','0123456789',1);
+        INSERT INTO appointments VALUES(5,7,3,'2030-01-01','09:00','booked','');
+        INSERT INTO users VALUES(1,'ali','x','patient',7);
+        INSERT INTO waiting_list VALUES(2,7,3,'2030-01-01','waiting','2030-01-01');
+        """)
+        c.commit()
+        c.close()
+        db = Database(path)
+        self.assertEqual(db.one("SELECT id FROM patients")["id"], "P0007")
+        a = db.one("SELECT * FROM appointments")
+        self.assertEqual((a["id"], a["patient_id"], a["doctor_id"]), ("A0005", "P0007", "D0003"))
+        self.assertEqual(db.one("SELECT patient_id FROM users")["patient_id"], "P0007")
+        self.assertEqual(db.one("SELECT doctor_id,appointment_id FROM waiting_list")["doctor_id"], "D0003")
+        self.assertEqual(db.run("INSERT INTO patients(ic,name,phone,dob,gender) VALUES(?,?,?,?,?)",
+                                ("1", "B", "0", "x", "male")), "P0008")
 
 
 if __name__ == "__main__":
