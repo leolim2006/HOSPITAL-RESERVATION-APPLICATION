@@ -99,10 +99,11 @@ class NotificationManager:
     def __init__(self, db):
         self.db = db
 
-    def add(self, patient_id, key, **params):
+    def add(self, patient_id, key, appointment_id=None, **params):
         if patient_id:
-            self.db.run("INSERT INTO notifications(patient_id,key,params,created) VALUES(?,?,?,?)",
-                        (patient_id, key, json.dumps(params), datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+            self.db.run("INSERT INTO notifications(patient_id,appointment_id,key,params,created) VALUES(?,?,?,?,?)",
+                        (patient_id, appointment_id, key, json.dumps(params),
+                         datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
 
     def for_patient(self, patient_id, limit=60):
         rows = self.db.query("SELECT * FROM notifications WHERE patient_id=? ORDER BY id DESC LIMIT ?", (patient_id, limit))
@@ -131,7 +132,7 @@ class NotificationManager:
         for r in rows:
             if r["id"] in done:
                 continue
-            self.add(patient_id, "n_reminder", doctor=r["name"], date=r["date"], time=r["time"], appt=r["id"])
+            self.add(patient_id, "n_reminder", appointment_id=r["id"], doctor=r["name"], date=r["date"], time=r["time"], appt=r["id"])
             added += 1
         return added
 
@@ -359,6 +360,8 @@ class DoctorManager:
             raise AppError("msg_has_appt")
         self.db.run("DELETE FROM waiting_list WHERE doctor_id=?", (did,))
         self.db.run("DELETE FROM schedules WHERE doctor_id=?", (did,))
+        self.db.run("UPDATE notifications SET appointment_id=NULL WHERE appointment_id IN "
+                    "(SELECT id FROM appointments WHERE doctor_id=?)", (did,))
         self.db.run("DELETE FROM appointments WHERE doctor_id=?", (did,))
         self.db.run("DELETE FROM doctors WHERE id=?", (did,))
 
@@ -480,10 +483,10 @@ class AppointmentBooking:
     def __init__(self, db, schedules, doctors):
         self.db, self.schedules, self.doctors = db, schedules, doctors
 
-    def _note(self, patient_id, key, doctor_id, day, time, **extra):
+    def _note(self, patient_id, key, doctor_id, day, time, appointment_id=None, **extra):
         if self.notes:
             d = self.doctors.get(doctor_id)
-            self.notes.add(patient_id, key, doctor=d["name"] if d else "", date=day, time=time, **extra)
+            self.notes.add(patient_id, key, appointment_id, doctor=d["name"] if d else "", date=day, time=time, **extra)
 
     def _freed(self, doctor_id, day):
         if self.after_free:
@@ -532,9 +535,10 @@ class AppointmentBooking:
         aid = self.db.run("INSERT INTO appointments(patient_id,doctor_id,date,time,reason,created) VALUES(?,?,?,?,?,?)",
                           (patient_id, doctor_id, day, time, (reason or "").strip(),
                            datetime.now().strftime("%Y-%m-%d %H:%M")))
-        self.db.run("UPDATE waiting_list SET status='booked' WHERE patient_id=? AND doctor_id=? AND date=? AND status='waiting'",
-                    (patient_id, doctor_id, day))
-        self._note(patient_id, "n_booked", doctor_id, day, time)
+        self.db.run("UPDATE waiting_list SET status='booked', appointment_id=? "
+                    "WHERE patient_id=? AND doctor_id=? AND date=? AND status='waiting'",
+                    (aid, patient_id, doctor_id, day))
+        self._note(patient_id, "n_booked", doctor_id, day, time, aid)
         return aid
 
     def update(self, aid, doctor_id, day, time, reason, status):
@@ -548,20 +552,23 @@ class AppointmentBooking:
                     (doctor_id, day, time, (reason or "").strip(), status, aid))
         old = (a["doctor_id"], a["date"], a["time"])
         if status == "cancelled" and a["status"] != "cancelled":
-            self._note(a["patient_id"], "n_cancelled", *old)
+            self._note(a["patient_id"], "n_cancelled", *old, appointment_id=aid)
             self._freed(a["doctor_id"], a["date"])
         elif status == "completed" and a["status"] != "completed":
-            self._note(a["patient_id"], "n_done", doctor_id, day, time)
+            self._note(a["patient_id"], "n_done", doctor_id, day, time, aid)
         elif status == "booked" and a["status"] != "booked":
-            self._note(a["patient_id"], "n_booked", doctor_id, day, time)
+            self._note(a["patient_id"], "n_booked", doctor_id, day, time, aid)
         elif status == "booked" and old != (doctor_id, day, time):
             od = self.doctors.get(a["doctor_id"])
-            self._note(a["patient_id"], "n_changed", doctor_id, day, time, old_doctor=od["name"] if od else "",
+            self._note(a["patient_id"], "n_changed", doctor_id, day, time, aid, old_doctor=od["name"] if od else "",
                        old_date=a["date"], old_time=a["time"])
             self._freed(a["doctor_id"], a["date"])
 
     def delete(self, aid):
         a = self.get(aid)
+        # keep the waiting list rows and messages, only cut the link to the deleted appointment
+        self.db.run("UPDATE waiting_list SET appointment_id=NULL WHERE appointment_id=?", (aid,))
+        self.db.run("UPDATE notifications SET appointment_id=NULL WHERE appointment_id=?", (aid,))
         self.db.run("DELETE FROM appointments WHERE id=?", (aid,))
         if a and a["status"] == "booked":
             self._note(a["patient_id"], "n_deleted", a["doctor_id"], a["date"], a["time"])
@@ -682,7 +689,7 @@ class AppointmentChangeManager:
         a = self.booking.get(aid)
         self.db.run("UPDATE appointments SET status='cancelled' WHERE id=?", (aid,))
         if a and a["status"] == "booked":
-            self.booking._note(a["patient_id"], "n_cancelled", a["doctor_id"], a["date"], a["time"])
+            self.booking._note(a["patient_id"], "n_cancelled", a["doctor_id"], a["date"], a["time"], aid)
             self.booking._freed(a["doctor_id"], a["date"])
         return a
 
@@ -696,7 +703,7 @@ class AppointmentChangeManager:
         self.booking._validate(a["patient_id"], did, new_day, new_time, exclude_id=aid)
         self.db.run("UPDATE appointments SET doctor_id=?, date=?, time=? WHERE id=?", (did, new_day, new_time, aid))
         od = self.booking.doctors.get(a["doctor_id"])
-        self.booking._note(a["patient_id"], "n_changed", did, new_day, new_time, old_doctor=od["name"] if od else "",
+        self.booking._note(a["patient_id"], "n_changed", did, new_day, new_time, aid, old_doctor=od["name"] if od else "",
                            old_date=a["date"], old_time=a["time"])
         self.booking._freed(a["doctor_id"], a["date"])
         return a

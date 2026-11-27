@@ -43,10 +43,12 @@ class Database:
             patient_id INTEGER NOT NULL REFERENCES patients(id),
             doctor_id INTEGER NOT NULL REFERENCES doctors(id),
             date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
-            created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+            created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            appointment_id INTEGER REFERENCES appointments(id));
         CREATE TABLE IF NOT EXISTS notifications(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             patient_id INTEGER NOT NULL,
+            appointment_id INTEGER REFERENCES appointments(id),
             key TEXT NOT NULL, params TEXT NOT NULL DEFAULT '{}',
             created TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
         """)
@@ -54,6 +56,9 @@ class Database:
         ucols = [r["name"] for r in self.conn.execute("PRAGMA table_info(users)")]
         dcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(doctors)")]
         pcols = [r["name"] for r in self.conn.execute("PRAGMA table_info(patients)")]
+        for table in ("waiting_list", "notifications"):      # link to the appointment (ERD)
+            if "appointment_id" not in [r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")]:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN appointment_id INTEGER REFERENCES appointments(id)")
         if "photo" not in dcols:            # upgrade an older database file
             self.conn.execute("ALTER TABLE doctors ADD COLUMN photo TEXT DEFAULT ''")
         for col in ("qualification", "license"):
