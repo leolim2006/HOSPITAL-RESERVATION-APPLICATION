@@ -34,6 +34,22 @@ def _hhmm(total):
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
+GENDERS = ("male", "female", "other", "not_say")      # Male, Female, Other, Prefer not to say
+MAX_PHOTO_BYTES = 2 * 1024 * 1024                      # profile / doctor picture: max 2 MB, JPG, JPEG or PNG
+PHOTO_TYPES = (".jpg", ".jpeg", ".png")
+MAX_QUALIFICATION_WORDS = 200
+
+
+def phone_digits(text):
+    return re.sub(r"[\s-]", "", text or "")
+
+
+def format_phone(text):
+    """0123456789 -> 012-3456789 (the format kept in the database)."""
+    d = phone_digits(text)
+    return f"{d[:3]}-{d[3:]}" if d else ""
+
+
 SPECIAL = set("!@#$%^&*()-_=+[]{};:'\",.<>/?\\|`~")
 
 
@@ -220,7 +236,7 @@ class AuthManager:
             pid = existing["id"]
             if emergency is not None:
                 self.patients.check_fields(emergency=emergency)
-                self.db.run("UPDATE patients SET emergency=? WHERE id=?", (re.sub(r"[\s-]", "", emergency), pid))
+                self.db.run("UPDATE patients SET emergency=? WHERE id=?", (format_phone(emergency), pid))
         else:
             pid = self.patients.add(ic, name, phone, dob or dob_from_ic(ic), gender, emergency)
         uid = self.db.run("INSERT INTO users(username,password,role,patient_id) VALUES(?,?,'patient',?)",
@@ -287,24 +303,31 @@ class PatientManager:
             emergency = emergency or ""
         self.check_fields(ic, name, phone, dob, emergency)
         ic = re.sub(r"[\s-]", "", ic)
-        phone = re.sub(r"[\s-]", "", phone)
+        phone = format_phone(phone)
         dup = self.db.one("SELECT id,name FROM patients WHERE ic=?", (ic,))
         if dup and dup["id"] != exclude_id:
             raise AppError("msg_dup_ic", name=dup["name"])
         return ic, name.strip(), phone, dob
 
+    @staticmethod
+    def _check_gender(gender):
+        if gender not in GENDERS:
+            raise AppError("msg_pick_all")
+
     def add(self, ic, name, phone, dob, gender, emergency=None):
         ic, name, phone, dob = self._check(ic, name, phone, dob, emergency=emergency)
+        self._check_gender(gender)
         return self.db.run("INSERT INTO patients(ic,name,phone,dob,gender,emergency) VALUES(?,?,?,?,?,?)",
-                           (ic, name, phone, dob, gender, re.sub(r"[\s-]", "", emergency or "")))
+                           (ic, name, phone, dob, gender, format_phone(emergency)))
 
     def update(self, pid, ic, name, phone, dob, gender, emergency=None):
         """emergency=None keeps the saved number; a text value is checked and saved."""
         ic, name, phone, dob = self._check(ic, name, phone, dob, exclude_id=pid, emergency=emergency)
+        self._check_gender(gender)
         self.db.run("UPDATE patients SET ic=?,name=?,phone=?,dob=?,gender=? WHERE id=?",
                     (ic, name, phone, dob, gender, pid))
         if emergency is not None:
-            self.db.run("UPDATE patients SET emergency=? WHERE id=?", (re.sub(r"[\s-]", "", emergency), pid))
+            self.db.run("UPDATE patients SET emergency=? WHERE id=?", (format_phone(emergency), pid))
 
     def delete(self, pid):
         if self.db.one("SELECT 1 FROM appointments WHERE patient_id=? AND status='booked'", (pid,)):
@@ -334,26 +357,28 @@ class DoctorManager:
         self.db, self.photo_folder = db, photo_folder
 
     @staticmethod
-    def _check(name, specialty, qualification, license):
-        """qualification / license = None means 'not asked' (old code); the screens always give them, so they are required."""
+    def _check(name, specialty, qualification, license, phone=""):
+        """Name, specialty, qualification and licence are required. The qualification has at most 200 words."""
         if not (name or "").strip() or not (specialty or "").strip():
             raise AppError("msg_name_bad")
-        if (qualification is not None and not qualification.strip()) or (license is not None and not license.strip()):
+        if not (qualification or "").strip() or not (license or "").strip():
             raise AppError("msg_name_bad")
+        if len(qualification.split()) > MAX_QUALIFICATION_WORDS:
+            raise AppError("msg_qual_long")
+        if (phone or "").strip() and not re.fullmatch(r"\d{9,12}", phone_digits(phone)):
+            raise AppError("msg_phone_bad")
 
     def add(self, name, specialty, phone="", active=1, qualification=None, license=None):
-        self._check(name, specialty, qualification, license)
+        self._check(name, specialty, qualification, license, phone)
         return self.db.run("INSERT INTO doctors(name,specialty,phone,active,qualification,license) VALUES(?,?,?,?,?,?)",
-                           (name.strip(), specialty.strip(), (phone or "").strip(), int(active),
+                           (name.strip(), specialty.strip(), format_phone(phone), int(active),
                             (qualification or "").strip(), (license or "").strip()))
 
     def update(self, did, name, specialty, phone="", active=1, qualification=None, license=None):
-        self._check(name, specialty, qualification, license)
-        self.db.run("UPDATE doctors SET name=?,specialty=?,phone=?,active=? WHERE id=?",
-                    (name.strip(), specialty.strip(), (phone or "").strip(), int(active), did))
-        if qualification is not None:
-            self.db.run("UPDATE doctors SET qualification=?,license=? WHERE id=?",
-                        (qualification.strip(), (license or "").strip(), did))
+        self._check(name, specialty, qualification, license, phone)
+        self.db.run("UPDATE doctors SET name=?,specialty=?,phone=?,active=?,qualification=?,license=? WHERE id=?",
+                    (name.strip(), specialty.strip(), format_phone(phone), int(active),
+                     qualification.strip(), license.strip(), did))
 
     def delete(self, did):
         if self.db.one("SELECT 1 FROM appointments WHERE doctor_id=? AND status='booked'", (did,)):
@@ -494,7 +519,7 @@ class AppointmentBooking:
 
     def taken(self, doctor_id, day, exclude_id=None):
         rows = self.db.query("SELECT time FROM appointments WHERE doctor_id=? AND date=? AND status IN ('booked','completed') AND id<>?",
-                             (doctor_id, day, exclude_id or 0))
+                             (doctor_id, day, exclude_id or ''))
         return {r["time"] for r in rows}
 
     def slot_states(self, doctor_id, day, exclude_id=None):
@@ -527,7 +552,7 @@ class AppointmentBooking:
         if time in self.taken(doctor_id, day, exclude_id):          # double-booking check
             raise AppError("msg_taken")
         if self.db.one("SELECT 1 FROM appointments WHERE patient_id=? AND date=? AND time=? AND status='booked' AND id<>?",
-                       (patient_id, day, time, exclude_id or 0)):
+                       (patient_id, day, time, exclude_id or '')):
             raise AppError("msg_patient_busy")
 
     def book(self, patient_id, doctor_id, day, time, reason=""):
@@ -798,6 +823,8 @@ class ProfilePhotoManager:
         """Open a picture file (upright, RGB). Used before the user rotates and confirms it."""
         from PIL import Image, ImageOps
         try:
+            if os.path.splitext(src_path)[1].lower() not in PHOTO_TYPES or os.path.getsize(src_path) > MAX_PHOTO_BYTES:
+                raise ValueError("type or size")
             return ImageOps.exif_transpose(Image.open(src_path)).convert("RGB")
         except Exception:
             raise AppError("msg_photo_bad")
