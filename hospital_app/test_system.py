@@ -97,6 +97,28 @@ class TestSystem(unittest.TestCase):
         self.assertEqual(len(self.s.booking.for_patient(self.p2)), 1)
         self.assertEqual(len(self.s.waiting.entries(self.p2)), 0)
 
+    def test_erd_links(self):
+        """ERD: waiting list is offered an appointment, notification is about an appointment."""
+        ids = [self.s.booking.book(self.p1, self.d, self.day, t) for t in self.t]
+        self.s.waiting.add(self.p2, self.d, self.day)
+        entry = self.s.waiting.entries(self.p2)[0]
+        self.assertEqual(entry["patient_id"], self.p2)
+        self.assertEqual(entry["doctor_id"], self.d)
+        self.assertIsNone(entry["appointment_id"])
+        self.s.changes.cancel(ids[0])
+        aid = self.s.waiting.accept(self.d, self.day, self.s.waiting.slot_for_patient(entry), entry)
+        row = self.s.db.one("SELECT * FROM waiting_list WHERE id=?", (entry["id"],))
+        self.assertEqual((row["status"], row["appointment_id"]), ("booked", aid))
+        n = self.s.db.one("SELECT appointment_id FROM notifications WHERE patient_id=? AND key='n_booked'", (self.p2,))
+        self.assertEqual(n["appointment_id"], aid)
+        self.s.booking.delete(aid)                      # deleting keeps the rows, link is cleared
+        row = self.s.db.one("SELECT * FROM waiting_list WHERE id=?", (entry["id"],))
+        self.assertIsNone(row["appointment_id"])
+        for i in ids[1:]:
+            self.s.changes.cancel(i)
+        self.s.db.run("UPDATE appointments SET status='completed' WHERE doctor_id=?", (self.d,))
+        self.s.doctors.delete(self.d)                   # doctor delete must not break on the links
+
     def test_reschedule(self):
         a = self.s.booking.book(self.p1, self.d, self.day, self.t[0])
         self.s.changes.reschedule(a, self.day, self.t[1])
