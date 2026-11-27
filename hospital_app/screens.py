@@ -9,7 +9,7 @@ from tkinter import filedialog
 from PIL import ImageOps
 
 from i18n import MONTHS, WEEKDAYS
-from services import AppError, DoctorManager, SYMPTOMS, dob_from_ic, password_rules
+from services import AppError, DoctorManager, GENDERS, SYMPTOMS, dob_from_ic, password_rules
 from tkui import (BORDER, logo_image, ACCENT, BG, BLUE, DARK, GREEN, GREY, MUTED, PRIMARY, PRIMARY_DARK, PRIMARY_TXT, RED, STATUS_COLOR, WHITE, ON, TINT, TINT_RED,
                   WARN_TXT, FAINT, Avatar,
                   Btn, Calendar, Card, Chip, Choice, Field, Header, Lbl, PasswordRules, S, Scroll, SlotChip, Space,
@@ -639,7 +639,7 @@ class PatientDialog(Dialog):
         self.field(box, "emerg", "emergency", kind="phone")
         self.dob_field = self.field(box, "dob", "dob")
         self.text(box, f"* {self.t('dob_auto')}", 13, False, MUTED, pady=10)
-        self.pick(box, "gender", "gender", [("male", self.t("male")), ("female", self.t("female"))], default="male")
+        self.pick(box, "gender", "gender", [(g, self.t(g)) for g in GENDERS], default="male")
         if self.patient:
             acc = self.app.system.auth.account_of(self.patient["id"])
             self.section(box, "account")
@@ -857,7 +857,7 @@ class RegisterPage(Page):
             tk.Label(r, image=icon_image("cake-variant", S(30), PRIMARY), bg=WHITE).pack(side="left", padx=(0, S(12)))
             Lbl(r, dob or "-", 21, True, DARK, bg=WHITE).pack(side="left")
             self.text(box, self.t("dob_auto"), 13, False, MUTED, pady=14)
-            self.pick(box, "gender", "gender", [("male", self.t("male")), ("female", self.t("female"))], default="male")
+            self.pick(box, "gender", "gender", [(g, self.t(g)) for g in GENDERS], default="male")
         elif self.step == 3:
             self.field(box, "user", "username")
             self.text(box, self.t("reg_hint"), 14, False, MUTED, pady=10)
