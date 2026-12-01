@@ -7,6 +7,7 @@ Test patients:  ali_hassan, siti_nur, ...   password  Patient@123
 It reuses services.py, database.py and i18n.py from the desktop version. Only the screens are new.
 """
 import calendar
+import io
 import os
 import re
 import secrets
@@ -19,7 +20,7 @@ from PIL import Image, ImageOps
 
 from database import Database
 from i18n import LANGS, MONTHS, WEEKDAYS, Translator
-from services import (AppError, DEMO_DOCTORS, GENDERS, HospitalSystem, SymptomGuide, dob_from_ic, password_rules,
+from services import (AppError, DEMO_DOCTORS, GENDERS, HospitalSystem, MAX_PHOTO_BYTES, PHOTO_TYPES, SymptomGuide, dob_from_ic, password_rules,
                       picture_path)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -163,8 +164,12 @@ def create_app(db_path=None, demo=True):
         """Open an uploaded picture (any phone format) and hand the PIL image to saver."""
         if not file or not file.filename:
             return False
+        data = file.stream.read(MAX_PHOTO_BYTES + 1)
+        if os.path.splitext(file.filename)[1].lower() not in PHOTO_TYPES or len(data) > MAX_PHOTO_BYTES:
+            say("msg_photo_bad", "err")                  # only JPG, JPEG or PNG, at most 2 MB
+            return False
         try:
-            img = ImageOps.exif_transpose(Image.open(file.stream)).convert("RGB")
+            img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
         except Exception:
             say("msg_photo_bad", "err")
             return False
