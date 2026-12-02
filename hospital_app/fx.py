@@ -6,7 +6,7 @@ import time
 import tkinter as tk
 
 ON = os.environ.get("HOSPITAL_NO_FX") != "1"
-FRAME_MS = 12                                    # about 80 frames per second
+FRAME_MS = 16                                    # about 60 frames per second (12 was too heavy on some PCs)
 
 
 def ease_out(t):
@@ -49,7 +49,7 @@ class Slider:
     def __init__(self, body):
         self.body, self.stop, self.finish = body, None, None
 
-    def run(self, old, new, direction, ms=230):
+    def run(self, old, new, direction, ms=170):
         """direction +1: new page comes from the right. -1: from the left."""
         self.snap()
         if not ON or old is None or old is new:
@@ -57,22 +57,19 @@ class Slider:
             return
         self.body.update_idletasks()
         w = max(1, self.body.winfo_width())
-        old.pack_forget()
-        old.place(x=0, y=0, relwidth=1, relheight=1)
+        # only the NEW page moves (the old one stays still underneath): half the drawing work, much less lag
         new.place(x=direction * w, y=0, relwidth=1, relheight=1)
         new.lift()
 
         def step(t):
-            off = int(direction * w * (1 - t))
-            new.place_configure(x=off)
-            old.place_configure(x=off - direction * w)
+            new.place_configure(x=int(direction * w * (1 - t)))
 
         def done():
-            old.place_forget()
+            old.pack_forget()
             new.place_forget()
             new.pack(fill="both", expand=True)
             self.stop = self.finish = None
-        self.finish = lambda: (old.place_forget(), new.place_forget(), new.pack(fill="both", expand=True))
+        self.finish = lambda: (old.pack_forget(), new.place_forget(), new.pack(fill="both", expand=True))
         self.stop = animate(self.body, ms, step, done)
 
     def snap(self):
@@ -123,7 +120,7 @@ class Spinner(tk.Canvas):
             self.running = False
 
 
-def loading(app, then, ms=450, text=""):
+def loading(app, then, ms=300, text=""):
     """Show a dim cover with a spinner for `ms`, then run then(). With effects off, run then() at once."""
     if not ON:
         then()

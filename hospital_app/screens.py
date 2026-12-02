@@ -807,7 +807,7 @@ class LoginBase(Page):
         except AppError as e:
             return self.info(e.key)
         self.vals.clear()
-        fx.loading(self.app, lambda: self.app.login_as(user), 450)      # short spinner, then the home screen
+        fx.loading(self.app, lambda: self.app.login_as(user), 300)      # short spinner, then the home screen
 
 
 class PatientLoginPage(LoginBase):

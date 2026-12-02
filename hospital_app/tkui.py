@@ -223,9 +223,9 @@ class Btn(tk.Canvas):
                 self.glow, self._fading = self._glow_to, False
                 self.draw()
                 return
-            self.glow += 0.34 * (1 if d > 0 else -1) if abs(d) > 0.34 else d
+            self.glow += 0.5 * (1 if d > 0 else -1) if abs(d) > 0.5 else d
             self.draw()
-            self.after(16, tick)
+            self.after(30, tick)
         tick()
 
     def _press(self, e):
@@ -246,7 +246,7 @@ class Btn(tk.Canvas):
             return
         self.delete("all")
         col = GREY if self.disabled else self.color
-        g = round(self.glow, 1)                                  # few steps, so few cached pictures
+        g = 0.0 if self.glow < 0.25 else (1.0 if self.glow > 0.75 else 0.5)      # only 3 looks, so few cached pictures
         if self.outline:
             img = rr_image(w, h, S(self.radius), HOVER if (self.down or g >= 0.5) else WHITE, col, 2)
             fg = col
@@ -382,7 +382,7 @@ class Scroll(tk.Frame):
                 self._gliding, self._goal = False, None
                 self._bar()
                 return
-            self.canvas.yview_moveto(now + d * 0.28)
+            self.canvas.yview_moveto(now + d * 0.4)
             self._bar()
             self.after(fx.FRAME_MS, self._glide)
         except tk.TclError:
