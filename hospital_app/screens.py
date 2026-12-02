@@ -898,6 +898,7 @@ class RegisterPage(Page):
     def back(self):
         self.step -= 1
         self.refresh()
+        self.sc.slide_in(-1)
 
     def next(self):
         v, s = self.vals, self.sys
@@ -913,6 +914,7 @@ class RegisterPage(Page):
         if ok:
             self.step += 1
             self.refresh()
+            self.sc.slide_in(1)
 
     def finish(self):
         v = self.vals

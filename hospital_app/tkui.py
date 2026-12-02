@@ -359,16 +359,51 @@ class Scroll(tk.Frame):
 
     def scroll(self, units):
         if self.inner.winfo_reqheight() > self.canvas.winfo_height():
-            self.canvas.yview_scroll(units, "units")
+            if not fx.ON:
+                self.canvas.yview_scroll(units, "units")
+                self._bar()
+                return
+            total = max(1, self.inner.winfo_reqheight())
+            cur = getattr(self, "_goal", None)
+            cur = self.canvas.yview()[0] if cur is None else cur
+            span = max(0.0, 1 - self.canvas.winfo_height() / total)
+            self._goal = min(span, max(0.0, cur + units * S(34) / total))
+            if not getattr(self, "_gliding", False):
+                self._gliding = True
+                self._glide()
+
+    def _glide(self):
+        """Move 28% of the way to the wanted position every few ms (eases out, feels smooth)."""
+        try:
+            now = self.canvas.yview()[0]
+            d = self._goal - now
+            if abs(d) * self.inner.winfo_reqheight() < 1:
+                self.canvas.yview_moveto(self._goal)
+                self._gliding, self._goal = False, None
+                self._bar()
+                return
+            self.canvas.yview_moveto(now + d * 0.28)
             self._bar()
+            self.after(fx.FRAME_MS, self._glide)
+        except tk.TclError:
+            self._gliding = False
+
+    def slide_in(self, direction=1, ms=240):
+        """Whole page content slides in from the right (+1) or left (-1)."""
+        w = max(1, self.canvas.winfo_width())
+        self.update_idletasks()
+        fx.animate(self, ms, lambda t: self.canvas.coords(self.win, int(direction * w * (1 - t)), 0),
+                   lambda: self.canvas.coords(self.win, 0, 0))
 
     def to_top(self):
+        self._goal = None
         self.canvas.yview_moveto(0)
 
     def pos(self):
         return self.canvas.yview()[0]
 
     def restore(self, frac):
+        self._goal = None
         self.update_idletasks()
         self.canvas.yview_moveto(frac)
         self._bar()
@@ -645,16 +680,23 @@ class SlotChip(tk.Canvas):
         super().__init__(parent, height=S(48), bg=bgof(parent), highlightthickness=0, bd=0)
         self.text, self.kind, self.command = text, kind, command
         self.bind("<Configure>", lambda e: self.draw())
+        self.over = False
         if kind != "taken":
             self.configure(cursor="hand2")
             self.bind("<ButtonRelease-1>", lambda e: command() if command else None)
+            self.bind("<Enter>", lambda e: self._hover(True))
+            self.bind("<Leave>", lambda e: self._hover(False))
+
+    def _hover(self, on):
+        self.over = on
+        self.draw()
 
     def draw(self):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 8:
             return
         self.delete("all")
-        fill, edge, fg = {"free": (WHITE, GREEN, GREEN), "sel": (PRIMARY, PRIMARY, ON),
+        fill, edge, fg = {"free": (LIGHT_GREEN if self.over else WHITE, GREEN, GREEN), "sel": (shade(PRIMARY, 0.9) if self.over else PRIMARY, PRIMARY, ON),
                           "taken": (SLOT_GREY, SLOT_GREY, HINT)}[self.kind]
         self.create_image(0, 0, anchor="nw", image=rr_image(w, h, S(12), fill, edge, 2 if self.kind != "taken" else 1))
         self.create_text(w / 2, h / 2, text=self.text, font=F(17, True), fill=fg)
@@ -677,17 +719,25 @@ class DayCell(tk.Canvas):
         super().__init__(parent, height=S(46), bg=bgof(parent), highlightthickness=0, bd=0)
         self.text, self.fill, self.fg, self.bold = text, fill, fg, bold
         self.bind("<Configure>", lambda e: self.draw())
+        self.over = False
         if command:
             self.configure(cursor="hand2")
             self.bind("<ButtonRelease-1>", lambda e: command())
+            self.bind("<Enter>", lambda e: self._hover(True))
+            self.bind("<Leave>", lambda e: self._hover(False))
+
+    def _hover(self, on):
+        self.over = on
+        self.draw()
 
     def draw(self):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 8 or not self.text:
             return
         self.delete("all")
-        if self.fill:
-            self.create_image(w / 2, h / 2, image=rr_image(w - S(6), h - S(6), S(12), self.fill))
+        fill = self.fill or (TINT if self.over else None)
+        if fill:
+            self.create_image(w / 2, h / 2, image=rr_image(w - S(6), h - S(6), S(12), fill))
         self.create_text(w / 2, h / 2, text=self.text, font=F(17, self.bold), fill=self.fg)
 
 
