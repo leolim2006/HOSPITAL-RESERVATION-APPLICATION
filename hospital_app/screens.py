@@ -8,6 +8,7 @@ from tkinter import filedialog
 
 from PIL import ImageOps
 
+import fx
 from i18n import MONTHS, WEEKDAYS
 from services import AppError, DoctorManager, GENDERS, SYMPTOMS, dob_from_ic, password_rules
 from tkui import (BORDER, logo_image, ACCENT, BG, BLUE, DARK, GREEN, GREY, MUTED, PRIMARY, PRIMARY_DARK, PRIMARY_TXT, RED, STATUS_COLOR, WHITE, ON, TINT, TINT_RED,
@@ -806,7 +807,7 @@ class LoginBase(Page):
         except AppError as e:
             return self.info(e.key)
         self.vals.clear()
-        self.app.login_as(user)
+        fx.loading(self.app, lambda: self.app.login_as(user), 450)      # short spinner, then the home screen
 
 
 class PatientLoginPage(LoginBase):

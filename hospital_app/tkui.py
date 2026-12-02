@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageTk
 
+import fx
 from i18n import MONTHS, WEEKDAYS
 from icons import ICONS
 
@@ -191,9 +192,12 @@ class Btn(tk.Canvas):
             self.configure(width=S(width))
         self.text, self.command, self.color, self.outline, self.icon = text, command, color, outline, icon
         self.size, self.radius, self.down, self.disabled = size, radius, False, False
+        self.glow = 0.0                                   # 0 = normal, 1 = mouse over (fades in and out)
         self.bind("<Configure>", lambda e: self.draw())
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Enter>", lambda e: self._fade(1.0))
+        self.bind("<Leave>", lambda e: self._fade(0.0))
 
     def set(self, text=None, color=None):
         if text is not None:
@@ -201,6 +205,28 @@ class Btn(tk.Canvas):
         if color:
             self.color = color
         self.draw()
+
+    def _fade(self, target):
+        """Smoothly move the hover glow to `target` in a few small steps."""
+        if self.disabled or not fx.ON:
+            return
+        self._glow_to = target
+        if getattr(self, "_fading", False):
+            return
+        self._fading = True
+
+        def tick():
+            if not self.winfo_exists():
+                return
+            d = self._glow_to - self.glow
+            if abs(d) < 0.01:
+                self.glow, self._fading = self._glow_to, False
+                self.draw()
+                return
+            self.glow += 0.34 * (1 if d > 0 else -1) if abs(d) > 0.34 else d
+            self.draw()
+            self.after(16, tick)
+        tick()
 
     def _press(self, e):
         if not self.disabled:
@@ -220,11 +246,12 @@ class Btn(tk.Canvas):
             return
         self.delete("all")
         col = GREY if self.disabled else self.color
+        g = round(self.glow, 1)                                  # few steps, so few cached pictures
         if self.outline:
-            img = rr_image(w, h, S(self.radius), WHITE if not self.down else HOVER, col, 2)
+            img = rr_image(w, h, S(self.radius), HOVER if (self.down or g >= 0.5) else WHITE, col, 2)
             fg = col
         else:
-            img = rr_image(w, h, S(self.radius), shade(col, 0.78) if self.down else col)
+            img = rr_image(w, h, S(self.radius), shade(col, 0.78) if self.down else shade(col, 1 - 0.12 * g))
             fg = ON
         self.create_image(0, 0, anchor="nw", image=img)
         font = F(self.size, True)

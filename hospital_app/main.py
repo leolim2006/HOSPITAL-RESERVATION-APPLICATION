@@ -10,6 +10,7 @@ import sys
 import tkinter as tk
 
 import screens as P
+import fx
 import tkui
 from database import Database
 from i18n import LANGS, Translator
@@ -62,6 +63,7 @@ class HospitalApp(tk.Tk):
         self.bind("<Escape>", self._esc)
         self.current = None
         self.pages = {}
+        self.slider = None
         self._build_shell()
         self.go("welcome")
         self.after(3000, self._poll)
@@ -78,6 +80,7 @@ class HospitalApp(tk.Tk):
         self.body = tk.Frame(self.shell, bg=BG)
         self.body.pack(side="top", fill="both", expand=True)
         tkui.install_wheel(self)
+        self.slider = fx.Slider(self.body)
         old = self.pages
         self.pages = {n: c(self) for n, c in CLASSES.items()}
         for n, p in old.items():                       # keep everything the user already typed / chose
@@ -141,15 +144,31 @@ class HospitalApp(tk.Tk):
         return bool(self.user and self.user["role"] == "admin")
 
     # ------------------------------------------------ navigation
+    def _direction(self, old, new):
+        """+1 = new page slides in from the right (going forward), -1 = from the left (going back)."""
+        if old is None:
+            return 1
+        if BACK_TO.get(old) == new:
+            return -1
+        order = [n for n, _, _ in (ADMIN_NAV if self.is_admin else PATIENT_NAV)]
+        if old in order and new in order:
+            return 1 if order.index(new) > order.index(old) else -1
+        return -1 if new == "welcome" else 1
+
     def go(self, name):
-        if self.current:
-            self.pages[self.current].pack_forget()
+        self.slider.snap()
+        old = self.current
         self.current = name
         page = self.pages[name]
-        page.pack(fill="both", expand=True)
-        page.refresh()
+        page.refresh()                                  # build first, so the slide shows the finished page
         self.build_bar()
         self.build_nav()
+        if old is None or old == name:
+            if old:
+                self.pages[old].pack_forget()
+            page.pack(fill="both", expand=True)
+        else:
+            self.slider.run(self.pages[old], page, self._direction(old, name))
 
     def refresh_all(self):
         self.build_bar()
@@ -284,6 +303,7 @@ class HospitalApp(tk.Tk):
         except tk.TclError:
             pass
         top.lift()
+        fx.fade_in(top)
         top.protocol("WM_DELETE_WINDOW", close)
 
     def _msg(self, text, buttons):

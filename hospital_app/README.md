@@ -61,3 +61,6 @@ The database file `hospital.db` and the `photos/` folder are created next to `ma
 - **Appointment details:** patients tap a booking to see a neat card (doctor picture, date, time, reason) and the Change time / Cancel buttons.
 - **Change a doctor picture:** Admin > Doctors > tap a doctor. Use Change picture (file or camera, then rotate and confirm) or Remove picture.
 - Doctor pictures show everywhere a doctor appears: appointment lists, details, waiting list, booking steps, reschedule and schedule pages.
+
+## Screen effects (fx.py)
+Pages slide left or right when you move between screens, buttons fade on mouse over, popups fade in, and a short spinner shows after a successful login. These only change how the app looks. Rules, data and test cases stay the same. Set `HOSPITAL_NO_FX=1` to turn them off.
