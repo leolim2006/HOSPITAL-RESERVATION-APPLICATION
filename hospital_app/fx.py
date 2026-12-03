@@ -53,6 +53,8 @@ class Slider:
         """direction +1: new page comes from the right. -1: from the left."""
         self.snap()
         if not ON or old is None or old is new:
+            if old is not None and old is not new:
+                old.pack_forget()
             new.pack(fill="both", expand=True)
             return
         self.body.update_idletasks()
